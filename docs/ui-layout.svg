@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="620" viewBox="0 0 980 620">
+  <defs>
+    <style>
+      .bg{fill:#1c1f23}
+      .panel{fill:#23262a;stroke:#4a4f56;stroke-width:1}
+      .text{fill:#e4e4e0;font-family:Arial, sans-serif;font-size:14px}
+      .dim{fill:#9a9da2;font-family:Arial, sans-serif;font-size:12px}
+      .small{fill:#9a9da2;font-family:Arial, sans-serif;font-size:11px}
+      .accent{fill:#d6a85a;font-family:Arial, sans-serif;font-size:28px;font-weight:bold}
+    </style>
+  </defs>
+  <rect class="bg" x="0" y="0" width="980" height="620" rx="10"/>
+  <text class="dim" x="20" y="28">Layout refactor (estructura) - sin estilo visual final</text>
+
+  <!-- Header -->
+  <rect class="panel" x="16" y="40" width="948" height="44" rx="6"/>
+  <text class="text" x="28" y="67">HeaderComponent</text>
+  <text class="dim" x="170" y="67">[Preset] [A/B] [Deshacer]                         (espacio flexible)                         [BYPASS] v0.5.2</text>
+
+  <!-- Main -->
+  <rect class="panel" x="16" y="94" width="220" height="360" rx="6"/>
+  <text class="text" x="60" y="120">MedidorEntrada</text>
+  <text class="small" x="34" y="150">dB scale</text>
+  <rect x="90" y="140" width="60" height="250" rx="4" fill="#101214" stroke="#4a4f56"/>
+  <rect x="94" y="280" width="52" height="106" rx="3" fill="#7fd37a" opacity="0.6"/>
+  <line x1="92" y1="240" x2="148" y2="240" stroke="#d6a85a" stroke-width="2"/>
+  <text class="small" x="60" y="410">valor LUFS/RMS</text>
+  <text class="small" x="72" y="428">pico + CLIP</text>
+
+  <rect class="panel" x="246" y="94" width="488" height="360" rx="6"/>
+  <text class="text" x="452" y="120">ObjetivoComponent</text>
+  <circle cx="490" cy="260" r="90" fill="#1a1d21" stroke="#4a4f56" stroke-width="2"/>
+  <circle cx="490" cy="260" r="70" fill="#101214" stroke="#4a4f56"/>
+  <line x1="490" y1="260" x2="530" y2="210" stroke="#d6a85a" stroke-width="3"/>
+  <text class="accent" x="452" y="390">-15.0</text>
+  <text class="dim" x="452" y="412">LUFS objetivo</text>
+
+  <rect class="panel" x="744" y="94" width="220" height="360" rx="6"/>
+  <text class="text" x="796" y="120">MedidorSalida</text>
+  <text class="small" x="762" y="150">dB scale</text>
+  <rect x="818" y="140" width="60" height="250" rx="4" fill="#101214" stroke="#4a4f56"/>
+  <rect x="822" y="300" width="52" height="86" rx="3" fill="#7fd37a" opacity="0.6"/>
+  <line x1="820" y1="255" x2="876" y2="255" stroke="#d6a85a" stroke-width="2"/>
+  <text class="small" x="796" y="410">valor LUFS/RMS</text>
+  <text class="small" x="800" y="428">pico + CLIP</text>
+
+  <!-- Gain bar -->
+  <rect class="panel" x="16" y="464" width="948" height="96" rx="6"/>
+  <text class="text" x="420" y="488">GananciaAplicadaComponent</text>
+  <rect x="80" y="500" width="820" height="28" rx="4" fill="#101214" stroke="#4a4f56"/>
+  <line x1="490" y1="496" x2="490" y2="532" stroke="#e4e4e0" opacity="0.6"/>
+  <rect x="490" y="504" width="110" height="20" rx="3" fill="#7fb2d6" opacity="0.8"/>
+  <text class="small" x="88" y="548">-24  -18  -12  -6   0   +6  +12  +18  +24</text>
+  <text class="dim" x="450" y="552">+3.20 dB</text>
+
+  <!-- Controls -->
+  <rect class="panel" x="16" y="570" width="948" height="34" rx="6"/>
+  <text class="text" x="28" y="592">ControlesComponent (fila propia)</text>
+  <text class="dim" x="300" y="592">[Unidad + combo] [Velocidad + combo] [Fijar + toggle/luz] [Lookahead + toggle]</text>
+</svg>
