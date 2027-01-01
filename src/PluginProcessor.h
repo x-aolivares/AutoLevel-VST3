@@ -1,8 +1,9 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "dsp/AutoGainConstants.h"
+#include "dsp/AutoGainController.h"
 #include "dsp/GainProcessor.h"
-#include "dsp/GainComputer.h"
 #include "dsp/LevelMeter.h"
 
 class AutoLevelAudioProcessor : public juce::AudioProcessor
@@ -52,22 +53,33 @@ public:
     static constexpr const char* speedParamId = "speed";
     static constexpr const char* fixParamId = "fix";
     static constexpr const char* unitParamId = "unit";
+    static constexpr const char* lookaheadParamId = "lookahead";
 
 private:
     float getSelectedSpeedSeconds() const;
     bool isUsingLufs() const;
+    bool isLookaheadEnabled() const;
+    void updateLookaheadLatency();
 
     juce::AudioProcessorValueTreeState parameters;
     GainProcessor gainProcessor;
-    GainComputer gainComputer;
+    AutoGainController autoGainController;
     LevelMeter inputMeter;
     LevelMeter outputMeter;
+
+    // Lookahead: retrasa solo el audio, no la medición.
+    std::vector<std::vector<float>> delayBuffers;
+    int delayWritePosition = 0;
+    int delayLengthSamples = 0;
 
     std::atomic<float>* targetParameter = nullptr;
     std::atomic<float>* speedParameter = nullptr;
     std::atomic<float>* fixParameter = nullptr;
     std::atomic<float>* unitParameter = nullptr;
+    std::atomic<float>* lookaheadParameter = nullptr;
     std::atomic<float> savedGainDb { 0.0f };
+
+    double currentSampleRate = 44100.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessor)
 };

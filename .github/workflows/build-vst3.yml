@@ -8,8 +8,25 @@ on:
   workflow_dispatch:
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build tests
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -pedantic -I./src -o /tmp/auto_gain_tests tests/auto_gain_tests.cpp
+          g++ -std=c++17 -O2 -Wall -Wextra -pedantic -I./src -o /tmp/overshoot_test tests/overshoot_test.cpp
+
+      - name: Run tests
+        run: |
+          /tmp/auto_gain_tests
+          /tmp/overshoot_test
+
   build-windows-vst3:
     runs-on: windows-2022
+    needs: tests
 
     steps:
       - name: Checkout

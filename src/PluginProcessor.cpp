@@ -13,8 +13,8 @@ AutoLevelAudioProcessor::AutoLevelAudioProcessor()
                      std::make_unique<juce::AudioParameterFloat>(
                          juce::ParameterID { targetParamId, 1 },
                          "Objetivo",
-                         juce::NormalisableRange<float>(-40.0f, -6.0f, 0.1f),
-                         -15.0f,
+                         juce::NormalisableRange<float>(AutoGainConstants::kMinTargetDb, AutoGainConstants::kMaxTargetDb, 0.1f),
+                         AutoGainConstants::kDefaultTargetDb,
                          juce::AudioParameterFloatAttributes().withLabel("dB")),
                      std::make_unique<juce::AudioParameterChoice>(
                          juce::ParameterID { speedParamId, 1 },
@@ -29,25 +29,49 @@ AutoLevelAudioProcessor::AutoLevelAudioProcessor()
                          juce::ParameterID { unitParamId, 1 },
                          "Unidad",
                          juce::StringArray { "LUFS", "RMS" },
-                         0)
+                         0),
+                     std::make_unique<juce::AudioParameterBool>(
+                         juce::ParameterID { lookaheadParamId, 1 },
+                         "Lookahead 3 s",
+                         false)
                  })
 {
     targetParameter = parameters.getRawParameterValue(targetParamId);
     speedParameter = parameters.getRawParameterValue(speedParamId);
     fixParameter = parameters.getRawParameterValue(fixParamId);
     unitParameter = parameters.getRawParameterValue(unitParamId);
+    lookaheadParameter = parameters.getRawParameterValue(lookaheadParamId);
+
+    AutoGainControllerConfig config;
+    config.maxGainDb = AutoGainConstants::kMaxGainDb;
+    config.silenceGateDb = AutoGainConstants::kSilenceGateDb;
+    config.bigChangeThresholdLu = AutoGainConstants::kBigChangeThresholdLu;
+    config.bigChangeSustainSeconds = AutoGainConstants::kBigChangeSustainSeconds;
+    config.overshootSafetyLu = AutoGainConstants::kOvershootSafetyLu;
+    autoGainController.setConfig(config);
 }
 
 void AutoLevelAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    inputMeter.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
-    outputMeter.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
-    gainProcessor.prepare(sampleRate);
+    currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+
+    inputMeter.prepare(currentSampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    outputMeter.prepare(currentSampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    gainProcessor.prepare(currentSampleRate);
     gainProcessor.setSpeedSeconds(getSelectedSpeedSeconds());
 
     const float restoredGainDb = savedGainDb.load(std::memory_order_relaxed);
     gainProcessor.restoreGainDb(restoredGainDb);
-    gainComputer.setLastGainDb(restoredGainDb);
+    autoGainController.reset(restoredGainDb);
+
+    // Lookahead buffer (solo audio). Asignación aquí (no en audio thread).
+    const int maxDelay = static_cast<int>(std::ceil(currentSampleRate * AutoGainConstants::kShortTermWindowSeconds));
+    delayBuffers.assign(static_cast<size_t>(juce::jmax(1, getTotalNumOutputChannels())),
+                        std::vector<float>(static_cast<size_t>(maxDelay), 0.0f));
+    delayWritePosition = 0;
+    delayLengthSamples = maxDelay;
+
+    updateLookaheadLatency();
 }
 
 void AutoLevelAudioProcessor::releaseResources()
@@ -74,10 +98,10 @@ float AutoLevelAudioProcessor::getSelectedSpeedSeconds() const
     const int index = speedParameter != nullptr ? static_cast<int>(speedParameter->load(std::memory_order_relaxed)) : 0;
     switch (index)
     {
-        case 1:  return 3.0f; // Media
-        case 2:  return 1.0f; // Rápida
+        case 1:  return AutoGainConstants::kIncreaseMediumSeconds;
+        case 2:  return AutoGainConstants::kIncreaseFastSeconds;
         case 0:
-        default: return 5.0f; // Lenta
+        default: return AutoGainConstants::kIncreaseSlowSeconds;
     }
 }
 
@@ -92,7 +116,18 @@ bool AutoLevelAudioProcessor::isFixEnabled() const
     return fixParameter != nullptr && fixParameter->load(std::memory_order_relaxed) > 0.5f;
 }
 
-static bool bufferHasSignal(const juce::AudioBuffer<float>& buffer, float thresholdDbfs = -60.0f)
+bool AutoLevelAudioProcessor::isLookaheadEnabled() const
+{
+    return lookaheadParameter != nullptr && lookaheadParameter->load(std::memory_order_relaxed) > 0.5f;
+}
+
+void AutoLevelAudioProcessor::updateLookaheadLatency()
+{
+    const int latency = isLookaheadEnabled() ? delayLengthSamples : 0;
+    setLatencySamples(latency);
+}
+
+static bool bufferHasSignal(const juce::AudioBuffer<float>& buffer, float thresholdDbfs)
 {
     const float threshold = juce::Decibels::decibelsToGain(thresholdDbfs);
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
@@ -107,28 +142,6 @@ static bool bufferHasSignal(const juce::AudioBuffer<float>& buffer, float thresh
     return false;
 }
 
-static float bufferRmsDb(const juce::AudioBuffer<float>& buffer)
-{
-    const int numChannels = buffer.getNumChannels();
-    const int numSamples = buffer.getNumSamples();
-    if (numChannels <= 0 || numSamples <= 0)
-        return -100.0f;
-
-    double sumSquares = 0.0;
-    for (int ch = 0; ch < numChannels; ++ch)
-    {
-        const auto* data = buffer.getReadPointer(ch);
-        for (int i = 0; i < numSamples; ++i)
-            sumSquares += static_cast<double>(data[i]) * static_cast<double>(data[i]);
-    }
-
-    const double mean = sumSquares / (static_cast<double>(numChannels) * static_cast<double>(numSamples));
-    if (mean <= 1.0e-12)
-        return -100.0f;
-
-    return static_cast<float>(10.0 * std::log10(mean));
-}
-
 void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -141,25 +154,17 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     for (int channel = totalInputChannels; channel < totalOutputChannels; ++channel)
         buffer.clear(channel, 0, numSamples);
 
-    const float targetDb = targetParameter != nullptr ? targetParameter->load(std::memory_order_relaxed) : -15.0f;
+    const float targetDb = targetParameter != nullptr ? targetParameter->load(std::memory_order_relaxed) : AutoGainConstants::kDefaultTargetDb;
     const bool fixEnabled = isFixEnabled();
     const bool useLufs = isUsingLufs();
+    const bool lookaheadEnabled = isLookaheadEnabled();
     const float speedSeconds = getSelectedSpeedSeconds();
 
-    gainComputer.setTargetDb(targetDb);
-    gainComputer.setMaxGainDb(24.0f);
+    updateLookaheadLatency();
     gainProcessor.setSpeedSeconds(speedSeconds);
 
-    // Medición de entrada sobre lectura (no modifica el buffer).
-    inputMeter.processBlock(buffer);
-
-    const float measuredInput = useLufs ? inputMeter.getLufsShortTerm() : inputMeter.getRms();
-    const float momentaryInput = useLufs ? inputMeter.getLufsMomentary() : inputMeter.getRmsMomentary();
-    const bool measurementValid = inputMeter.hasValidMeasurement();
-    const bool momentaryValid = inputMeter.hasMomentaryMeasurement();
-    const bool levelAboveThreshold = measuredInput > -60.0f && measuredInput > -99.0f;
-    const bool momentaryAboveThreshold = momentaryInput > -60.0f && momentaryInput > -99.0f;
-    const bool blockSignal = bufferHasSignal(buffer, -60.0f);
+    // Medición sobre señal sin retraso (lectura). No copiar/asignar en audio thread.
+    const bool blockSignal = bufferHasSignal(buffer, AutoGainConstants::kSilenceGateDb);
 
     bool transportRunning = true;
     if (auto* playHead = getPlayHead())
@@ -168,42 +173,62 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
             transportRunning = pos->getIsPlaying();
     }
 
+    // Medir solo cuando no hay gate por silencio/transporte (no contaminar medición).
+    const bool canMeasure = transportRunning && blockSignal;
+    if (canMeasure)
+        inputMeter.processBlock(buffer);
+
+    const float shortTerm = useLufs ? inputMeter.getLufsShortTerm() : inputMeter.getRms();
+    const float momentary = useLufs ? inputMeter.getLufsMomentary() : inputMeter.getRmsMomentary();
+    const bool hasShortTerm = inputMeter.hasValidMeasurement();
+    const bool hasMomentary = inputMeter.hasMomentaryMeasurement();
+
+    AutoGainInput in;
+    in.targetDb = targetDb;
+    in.shortTermDb = shortTerm;
+    in.momentaryDb = momentary;
+    in.hasShortTerm = hasShortTerm;
+    in.hasMomentary = hasMomentary;
+    in.transportRunning = transportRunning;
+    in.blockSignalPresent = blockSignal;
+    in.fixEnabled = fixEnabled;
+    in.currentGainDb = gainProcessor.getCurrentDb();
+    in.dtSeconds = (currentSampleRate > 0.0 ? static_cast<float>(numSamples / currentSampleRate) : 0.0f);
+
+    const auto out = autoGainController.process(in);
+
+    // Fijar tiene prioridad sobre todo.
     if (fixEnabled)
-    {
-        // Congela la ganancia aplicada; sigue midiendo.
         gainProcessor.freeze();
-    }
-    else if (!transportRunning || !blockSignal)
-    {
-        // Silencio o transporte detenido: mantener última ganancia.
-        gainProcessor.setTargetDb(gainComputer.getLastGainDb());
-    }
-    else if (measurementValid && levelAboveThreshold)
-    {
-        const float desiredGainDb = gainComputer.computeDb(measuredInput, true);
-
-        // Protección rápida: si el bloque actual es más fuerte que lo que asume la ventana de 3 s,
-        // baja la ganancia ya (evita overshoot en transiciones bajo->fuerte).
-        const float fastInputDb = bufferRmsDb(buffer);
-        const float fastDesiredGainDb = juce::jlimit(-24.0f, 24.0f, targetDb - fastInputDb);
-        const float safeDesiredGainDb = std::min(desiredGainDb, fastDesiredGainDb);
-
-        gainProcessor.setTargetDb(safeDesiredGainDb);
-    }
-    else if (momentaryValid && momentaryAboveThreshold)
-    {
-        // Sin ventana de 3 s aún: permitir atenuar de inmediato (momentary 400 ms), pero no subir.
-        const float momentaryDesiredDb = juce::jlimit(-24.0f, 24.0f, targetDb - momentaryInput);
-        const float currentDb = gainProcessor.getCurrentDb();
-        const float allowedDb = std::min(momentaryDesiredDb, currentDb); // atenuar sí, subir no
-
-        gainComputer.setLastGainDb(allowedDb);
-        gainProcessor.setTargetDb(allowedDb);
-    }
     else
+        gainProcessor.setTargetDb(out.desiredGainDb);
+
+    // Lookahead: retrasar solo el audio (no la medición).
+    if (lookaheadEnabled && delayLengthSamples > 0 && !delayBuffers.empty())
     {
-        // Sin medición válida todavía: mantener última ganancia (0 dB si no hay previa).
-        gainProcessor.setTargetDb(gainComputer.getLastGainDb());
+        for (int ch = 0; ch < juce::jmin(totalInputChannels, (int) delayBuffers.size()); ++ch)
+        {
+            auto* data = buffer.getWritePointer(ch);
+            auto& delay = delayBuffers[static_cast<size_t>(ch)];
+            int writePos = delayWritePosition;
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const float input = data[i];
+                const float delayed = delay[static_cast<size_t>(writePos)];
+                delay[static_cast<size_t>(writePos)] = input;
+                data[i] = delayed;
+                writePos++;
+                if (writePos >= delayLengthSamples)
+                    writePos = 0;
+            }
+
+            if (ch == 0)
+                delayWritePosition = writePos;
+        }
+        // Si hay más canales de los que tenemos en delay, limpiar (caso raro).
+        for (int ch = (int) delayBuffers.size(); ch < totalOutputChannels; ++ch)
+            buffer.clear(ch, 0, numSamples);
     }
 
     // Única operación sobre el audio: ganancia lineal uniforme (suavizada por muestra).

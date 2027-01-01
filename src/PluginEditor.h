@@ -31,6 +31,7 @@ private:
     juce::ComboBox speedSelector;
     juce::Label speedLabel;
     juce::ToggleButton fixButton;
+    juce::ToggleButton lookaheadButton;
 
     juce::Label inputLabel;
     juce::Label outputLabel;
@@ -51,6 +52,7 @@ private:
     std::unique_ptr<ComboAttachment> unitAttachment;
     std::unique_ptr<ComboAttachment> speedAttachment;
     std::unique_ptr<ButtonAttachment> fixAttachment;
+    std::unique_ptr<ButtonAttachment> lookaheadAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessorEditor)
 };

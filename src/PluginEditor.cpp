@@ -39,6 +39,9 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     fixButton.setButtonText("Fijar");
     addAndMakeVisible(fixButton);
 
+    lookaheadButton.setButtonText("Lookahead 3 s");
+    addAndMakeVisible(lookaheadButton);
+
     auto setupValue = [this](juce::Label& label)
     {
         label.setJustificationType(juce::Justification::centred);
@@ -79,6 +82,7 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     unitAttachment = std::make_unique<ComboAttachment>(params, AutoLevelAudioProcessor::unitParamId, unitSelector);
     speedAttachment = std::make_unique<ComboAttachment>(params, AutoLevelAudioProcessor::speedParamId, speedSelector);
     fixAttachment = std::make_unique<ButtonAttachment>(params, AutoLevelAudioProcessor::fixParamId, fixButton);
+    lookaheadAttachment = std::make_unique<ButtonAttachment>(params, AutoLevelAudioProcessor::lookaheadParamId, lookaheadButton);
 
     startTimerHz(15);
     updateDisplays();
@@ -127,6 +131,8 @@ void AutoLevelAudioProcessorEditor::resized()
     speedSelector.setBounds(controls.removeFromLeft(140));
     controls.removeFromLeft(12);
     fixButton.setBounds(controls.removeFromLeft(90));
+    controls.removeFromLeft(12);
+    lookaheadButton.setBounds(controls.removeFromLeft(130));
 
     area.removeFromTop(8);
     auto footer = area.removeFromTop(24);

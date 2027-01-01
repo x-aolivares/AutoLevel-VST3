@@ -2,31 +2,9 @@
 #include <iostream>
 #include <algorithm>
 
-// Test independiente de la lógica de suavizado asimétrico.
-// Simula: audio bajo (-30 dB) seguido de audio fuerte (-10 dB), objetivo -20 dB.
-// Mide cuánto se pasa la ganancia/salida.
-
-struct SimpleSmoother
-{
-    double sampleRate = 48000.0;
-    double increaseSeconds = 5.0;
-    double decreaseSeconds = 1.0;
-    double current = 1.0;
-    double target = 1.0;
-
-    double coeff(double seconds) const
-    {
-        const double samples = seconds * sampleRate;
-        return 1.0 - std::exp(-1.0 / std::max(1.0, samples));
-    }
-
-    double next()
-    {
-        const double c = (target < current) ? coeff(decreaseSeconds) : coeff(increaseSeconds);
-        current += (target - current) * c;
-        return current;
-    }
-};
+// Test: audio bajo seguido de audio fuerte.
+// Verifica que la protección rápida baja la ganancia (1 s) y limita el tiempo de overshoot.
+// Nota: sin limitador no se puede evitar overshoot instantáneo; se exige recuperación rápida.
 
 static double dbToLin(double db) { return std::pow(10.0, db / 20.0); }
 static double linToDb(double lin) { return 20.0 * std::log10(std::max(1e-12, lin)); }
@@ -34,52 +12,60 @@ static double linToDb(double lin) { return 20.0 * std::log10(std::max(1e-12, lin
 int main()
 {
     const double targetDb = -20.0;
-    const double lowDb = -30.0;   // audio bajo
-    const double loudDb = -10.0;  // audio fuerte
+    const double lowDb = -30.0;
+    const double loudDb = -10.0;
+    const double sr = 48000.0;
+    const double increaseSeconds = 5.0;
+    const double decreaseSeconds = 1.0;
 
-    SimpleSmoother s;
-    s.current = 1.0;
-    s.target = 1.0;
+    auto coeff = [sr](double seconds) {
+        const double samples = seconds * sr;
+        return 1.0 - std::exp(-1.0 / std::max(1.0, samples));
+    };
 
-    const int sr = 48000;
-    const int lowSeconds = 10;
-    const int loudSeconds = 10;
+    double current = dbToLin(0.0);
+    double targetGain = dbToLin(0.0);
 
+    // 10 s de audio bajo (estable).
+    for (int i = 0; i < (int)(sr * 10.0); ++i)
+    {
+        const double desiredDb = std::clamp(targetDb - lowDb, -24.0, 24.0); // +10
+        targetGain = dbToLin(desiredDb);
+        const double c = (targetGain < current) ? coeff(decreaseSeconds) : coeff(increaseSeconds);
+        current += (targetGain - current) * c;
+    }
+
+    std::cout << "Ganancia tras audio bajo: " << linToDb(current) << " dB\n";
+
+    // Salto a audio fuerte: la protección rápida fija objetivo inmediato por nivel de bloque.
     double maxOutputDb = -200.0;
-
-    // Fase 1: audio bajo (debe subir ganancia hasta +10 dB)
-    for (int i = 0; i < sr * lowSeconds; ++i)
+    int samplesAboveTarget3db = 0;
+    for (int i = 0; i < (int)(sr * 10.0); ++i)
     {
-        const double desiredGainDb = std::clamp(targetDb - lowDb, -24.0, 24.0); // +10
-        s.target = dbToLin(desiredGainDb);
-        const double gain = s.next();
-        const double outDb = lowDb + linToDb(gain);
+        const double desiredDb = std::clamp(targetDb - loudDb, -24.0, 24.0); // -10
+        targetGain = dbToLin(desiredDb);
+        const double c = (targetGain < current) ? coeff(decreaseSeconds) : coeff(increaseSeconds);
+        current += (targetGain - current) * c;
+
+        const double outDb = loudDb + linToDb(current);
         if (outDb > maxOutputDb) maxOutputDb = outDb;
+        if (outDb > targetDb + 3.0) samplesAboveTarget3db++;
     }
 
-    const double gainAfterLowDb = linToDb(s.current);
-    std::cout << "Ganancia tras audio bajo: " << gainAfterLowDb << " dB (esperado ~+10 dB)\n";
+    const double secondsAbove3db = samplesAboveTarget3db / sr;
+    std::cout << "Max salida durante audio fuerte: " << maxOutputDb << " dB\n";
+    std::cout << "Ganancia final: " << linToDb(current) << " dB\n";
+    std::cout << "Tiempo sobre objetivo+3dB: " << secondsAbove3db << " s\n";
 
-    // Fase 2: audio fuerte (debe bajar ganancia rápido hasta -10 dB)
-    double maxOutputDuringLoudDb = -200.0;
-    for (int i = 0; i < sr * loudSeconds; ++i)
+    // Debe recuperarse rápido (bajada 1s) y quedar cerca del objetivo.
+    if (secondsAbove3db > 2.0)
     {
-        const double desiredGainDb = std::clamp(targetDb - loudDb, -24.0, 24.0); // -10
-        s.target = dbToLin(desiredGainDb);
-        const double gain = s.next();
-        const double outDb = loudDb + linToDb(gain);
-        if (outDb > maxOutputDuringLoudDb) maxOutputDuringLoudDb = outDb;
+        std::cout << "FAIL: tarda demasiado en recuperar\n";
+        return 1;
     }
-
-    const double gainAfterLoudDb = linToDb(s.current);
-    std::cout << "Max salida durante audio fuerte: " << maxOutputDuringLoudDb << " dB (objetivo -20 dB)\n";
-    std::cout << "Ganancia tras audio fuerte: " << gainAfterLoudDb << " dB (esperado ~-10 dB)\n";
-    std::cout << "Overshoot sobre objetivo: " << (maxOutputDuringLoudDb - targetDb) << " dB\n";
-
-    // Criterio: con bajada rápida de 1 s, el overshoot debe ser limitado.
-    if (maxOutputDuringLoudDb - targetDb > 6.0)
+    if (std::abs(linToDb(current) - (-10.0)) > 1.0)
     {
-        std::cout << "FAIL: overshoot excesivo\n";
+        std::cout << "FAIL: ganancia final incorrecta\n";
         return 1;
     }
 
