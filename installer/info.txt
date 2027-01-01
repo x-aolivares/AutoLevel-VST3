@@ -1,0 +1,12 @@
+AutoLevel (VST3) - Fase 1: ganancia manual
+
+Este instalador copiará el plugin AutoLevel.vst3 en la carpeta estándar de plugins VST3:
+
+  C:\Program Files\Common Files\VST3\
+
+Después de instalar:
+1. Abre Cubase 15 Pro.
+2. Ve a Studio > VST Plug-in Manager y pulsa "Rescan All" si no aparece.
+3. Carga "AutoLevel" como insert en una pista de audio.
+
+Nota: este prototipo aplica solo ganancia (sin compresión/EQ). Para la prueba de fase 1 usa ganancia 0 dB y verifica el null test.

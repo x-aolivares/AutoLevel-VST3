@@ -59,16 +59,20 @@ plugins/AutoLevel/
 3. **Fase 3**: ajuste automático (`gananciaDb = objetivo - nivelMedido`, limitado a ±máx), suavizado muestra a muestra, hold bajo -60 / silencio, aviso de pico > 0 dBFS (solo aviso, sin limitar).
 4. **Fase 4**: interfaz final (según boceto aprobado).
 
+## Descarga (recomendado)
+
+En GitHub Releases se publica un instalador **siguiente/siguiente** (`AutoLevel-Windows-x64-Setup.exe`) que copia el plugin a la carpeta estándar de VST3 (`C:\Program Files\Common Files\VST3\`). También se publica el `.zip` manual.
+
 ## Compilación (Windows / CMake)
 
-Requiere JUCE instalado localmente (ver pasos detallados abajo).
+Requiere JUCE instalado localmente (o deja que CMake lo descargue con FetchContent).
 
 ```powershell
 cmake -S plugins/AutoLevel -B plugins/AutoLevel/build -DJUCE_DIR=C:/ruta/a/JUCE
 cmake --build plugins/AutoLevel/build --config Release
 ```
 
-El formato generado es VST3. Puedes activar `SHOULD_COPY_PLUGIN_AFTER_BUILD` en `CMakeLists.txt` o copiar el `.vst3` a la carpeta VST3 de Cubase.
+El formato generado es VST3. Puedes activar `COPY_PLUGIN_AFTER_BUILD` o usar el instalador generado por Inno Setup (`installer/AutoLevel.iss`).
 
 ## Licencia
 
