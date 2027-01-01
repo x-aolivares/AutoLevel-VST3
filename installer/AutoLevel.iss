@@ -1,5 +1,5 @@
 #define AppName "AutoLevel"
-#define AppVersion "0.1.0"
+#define AppVersion "0.1.1"
 #define AppPublisher "AutoLevel"
 #define AppExeName "AutoLevel.vst3"
 

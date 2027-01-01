@@ -48,9 +48,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AutoLevel-Windows-x64
-          path: |
-            dist/AutoLevel-Windows-x64-VST3.zip
-            dist/AutoLevel-Windows-x64-Setup.exe
+          path: dist/
+          if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
