@@ -63,9 +63,12 @@ void LevelMeter::reset()
         filter.reset();
 
     lufsShortTerm.store(minusInfinityDb, std::memory_order_relaxed);
+    lufsMomentary.store(minusInfinityDb, std::memory_order_relaxed);
     rmsLevel.store(minusInfinityDb, std::memory_order_relaxed);
+    rmsMomentary.store(minusInfinityDb, std::memory_order_relaxed);
     peakDbfs.store(minusInfinityDb, std::memory_order_relaxed);
     windowFull.store(false, std::memory_order_relaxed);
+    momentaryFull.store(false, std::memory_order_relaxed);
 }
 
 void LevelMeter::processBlock(const juce::AudioBuffer<float>& buffer)
@@ -155,20 +158,50 @@ void LevelMeter::processBlock(const juce::AudioBuffer<float>& buffer)
 
                 // LUFS short-term: -0.691 + 10*log10(meanSquareWeighted)
                 if (meanWeighted > silenceThreshold)
-                {
-                    const float lufs = static_cast<float>(-0.691 + 10.0 * std::log10(meanWeighted));
-                    lufsShortTerm.store(lufs, std::memory_order_relaxed);
-                }
+                    lufsShortTerm.store(static_cast<float>(-0.691 + 10.0 * std::log10(meanWeighted)), std::memory_order_relaxed);
                 else
-                {
                     lufsShortTerm.store(minusInfinityDb, std::memory_order_relaxed);
-                }
 
                 // RMS en dBFS
                 if (meanUnweighted > silenceThreshold)
                     rmsLevel.store(static_cast<float>(10.0 * std::log10(meanUnweighted)), std::memory_order_relaxed);
                 else
                     rmsLevel.store(minusInfinityDb, std::memory_order_relaxed);
+            }
+
+            // Ventana momentary (400 ms = últimos 4 bloques)
+            const int momentaryBlocksCount = 4;
+            if (filledBlocks >= momentaryBlocksCount)
+            {
+                double mWeighted = 0.0;
+                double mUnweighted = 0.0;
+                int mSamples = 0;
+                for (int b = 0; b < momentaryBlocksCount; ++b)
+                {
+                    const int index = (currentBlockIndex - 1 - b + numBlocks) % numBlocks;
+                    const auto& block = blocks[static_cast<size_t>(index)];
+                    mWeighted += block.weightedSumSquares;
+                    mUnweighted += block.unweightedSumSquares;
+                    mSamples += block.sampleCount;
+                }
+
+                if (mSamples > 0)
+                {
+                    const double meanWeighted = mWeighted / static_cast<double>(mSamples);
+                    const double meanUnweighted = mUnweighted / (static_cast<double>(mSamples) * static_cast<double>(channelsToRead));
+
+                    if (meanWeighted > silenceThreshold)
+                        lufsMomentary.store(static_cast<float>(-0.691 + 10.0 * std::log10(meanWeighted)), std::memory_order_relaxed);
+                    else
+                        lufsMomentary.store(minusInfinityDb, std::memory_order_relaxed);
+
+                    if (meanUnweighted > silenceThreshold)
+                        rmsMomentary.store(static_cast<float>(10.0 * std::log10(meanUnweighted)), std::memory_order_relaxed);
+                    else
+                        rmsMomentary.store(minusInfinityDb, std::memory_order_relaxed);
+
+                    momentaryFull.store(true, std::memory_order_relaxed);
+                }
             }
         }
     }

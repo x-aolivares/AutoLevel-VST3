@@ -22,9 +22,12 @@ public:
     void processBlock(const juce::AudioBuffer<float>& buffer);
 
     float getLufsShortTerm() const { return lufsShortTerm.load(std::memory_order_relaxed); }
+    float getLufsMomentary() const { return lufsMomentary.load(std::memory_order_relaxed); }
     float getRms() const { return rmsLevel.load(std::memory_order_relaxed); }
+    float getRmsMomentary() const { return rmsMomentary.load(std::memory_order_relaxed); }
     float getPeakDbfs() const { return peakDbfs.load(std::memory_order_relaxed); }
     bool hasValidMeasurement() const { return windowFull.load(std::memory_order_relaxed); }
+    bool hasMomentaryMeasurement() const { return momentaryFull.load(std::memory_order_relaxed); }
 
 private:
     struct BlockEnergy
@@ -58,8 +61,11 @@ private:
     BlockEnergy currentAccum {};
 
     std::atomic<float> lufsShortTerm { -100.0f };
+    std::atomic<float> lufsMomentary { -100.0f };
     std::atomic<float> rmsLevel { -100.0f };
+    std::atomic<float> rmsMomentary { -100.0f };
     std::atomic<float> peakDbfs { -100.0f };
     std::atomic<bool> windowFull { false };
+    std::atomic<bool> momentaryFull { false };
     int filledBlocks = 0;
 };

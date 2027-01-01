@@ -24,6 +24,7 @@ public:
     }
 
     float getLastGainDb() const { return lastGainDb; }
+    void setLastGainDb(float db) { lastGainDb = std::clamp(db, -maxGainDb, maxGainDb); }
 
 private:
     float targetDb = -15.0f;

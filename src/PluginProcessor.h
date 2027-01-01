@@ -67,6 +67,7 @@ private:
     std::atomic<float>* speedParameter = nullptr;
     std::atomic<float>* fixParameter = nullptr;
     std::atomic<float>* unitParameter = nullptr;
+    std::atomic<float> savedGainDb { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessor)
 };

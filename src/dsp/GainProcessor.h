@@ -22,6 +22,15 @@ public:
         smoother.reset(currentLinear.load(std::memory_order_relaxed));
     }
 
+    void restoreGainDb(float db)
+    {
+        const float linear = std::pow(10.0f, db / 20.0f);
+        currentLinear.store(linear, std::memory_order_relaxed);
+        targetDb.store(db, std::memory_order_relaxed);
+        smoother.reset(linear);
+        smoother.setTargetLinear(linear);
+    }
+
     void setTargetDb(float db)
     {
         targetDb.store(db, std::memory_order_relaxed);

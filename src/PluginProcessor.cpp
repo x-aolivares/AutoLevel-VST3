@@ -44,6 +44,10 @@ void AutoLevelAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     outputMeter.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
     gainProcessor.prepare(sampleRate);
     gainProcessor.setSpeedSeconds(getSelectedSpeedSeconds());
+
+    const float restoredGainDb = savedGainDb.load(std::memory_order_relaxed);
+    gainProcessor.restoreGainDb(restoredGainDb);
+    gainComputer.setLastGainDb(restoredGainDb);
 }
 
 void AutoLevelAudioProcessor::releaseResources()
@@ -150,8 +154,11 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     inputMeter.processBlock(buffer);
 
     const float measuredInput = useLufs ? inputMeter.getLufsShortTerm() : inputMeter.getRms();
+    const float momentaryInput = useLufs ? inputMeter.getLufsMomentary() : inputMeter.getRmsMomentary();
     const bool measurementValid = inputMeter.hasValidMeasurement();
+    const bool momentaryValid = inputMeter.hasMomentaryMeasurement();
     const bool levelAboveThreshold = measuredInput > -60.0f && measuredInput > -99.0f;
+    const bool momentaryAboveThreshold = momentaryInput > -60.0f && momentaryInput > -99.0f;
     const bool blockSignal = bufferHasSignal(buffer, -60.0f);
 
     bool transportRunning = true;
@@ -166,14 +173,14 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         // Congela la ganancia aplicada; sigue midiendo.
         gainProcessor.freeze();
     }
-    else if (!measurementValid || !transportRunning || !blockSignal)
+    else if (!transportRunning || !blockSignal)
     {
-        // No subir ganancia sin medición válida; en silencio/transporte detenido mantener última ganancia.
+        // Silencio o transporte detenido: mantener última ganancia.
         gainProcessor.setTargetDb(gainComputer.getLastGainDb());
     }
-    else
+    else if (measurementValid && levelAboveThreshold)
     {
-        const float desiredGainDb = gainComputer.computeDb(measuredInput, levelAboveThreshold);
+        const float desiredGainDb = gainComputer.computeDb(measuredInput, true);
 
         // Protección rápida: si el bloque actual es más fuerte que lo que asume la ventana de 3 s,
         // baja la ganancia ya (evita overshoot en transiciones bajo->fuerte).
@@ -183,12 +190,29 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
         gainProcessor.setTargetDb(safeDesiredGainDb);
     }
+    else if (momentaryValid && momentaryAboveThreshold)
+    {
+        // Sin ventana de 3 s aún: permitir atenuar de inmediato (momentary 400 ms), pero no subir.
+        const float momentaryDesiredDb = juce::jlimit(-24.0f, 24.0f, targetDb - momentaryInput);
+        const float currentDb = gainProcessor.getCurrentDb();
+        const float allowedDb = std::min(momentaryDesiredDb, currentDb); // atenuar sí, subir no
+
+        gainComputer.setLastGainDb(allowedDb);
+        gainProcessor.setTargetDb(allowedDb);
+    }
+    else
+    {
+        // Sin medición válida todavía: mantener última ganancia (0 dB si no hay previa).
+        gainProcessor.setTargetDb(gainComputer.getLastGainDb());
+    }
 
     // Única operación sobre el audio: ganancia lineal uniforme (suavizada por muestra).
     gainProcessor.process(buffer);
 
     // Medición de salida sobre lectura (no modifica el buffer).
     outputMeter.processBlock(buffer);
+
+    savedGainDb.store(gainProcessor.getCurrentDb(), std::memory_order_relaxed);
 }
 
 bool AutoLevelAudioProcessor::hasEditor() const
@@ -220,6 +244,7 @@ void AutoLevelAudioProcessor::changeProgramName(int /*index*/, const juce::Strin
 void AutoLevelAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
+    state.setProperty("savedGainDb", gainProcessor.getCurrentDb(), nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -228,8 +253,17 @@ void AutoLevelAudioProcessor::setStateInformation(const void* data, int sizeInBy
 {
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
 
-    if (xmlState != nullptr && xmlState->hasTagName(parameters.state.getType()))
-        parameters.replaceState(juce::ValueTree::fromXml(*xmlState));
+    if (xmlState == nullptr)
+        return;
+
+    if (xmlState->hasTagName(parameters.state.getType()))
+    {
+        auto tree = juce::ValueTree::fromXml(*xmlState);
+        parameters.replaceState(tree);
+
+        const float restored = static_cast<float>((double) tree.getProperty("savedGainDb", 0.0));
+        savedGainDb.store(restored, std::memory_order_relaxed);
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
