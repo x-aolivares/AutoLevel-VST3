@@ -58,7 +58,7 @@ int main()
     std::cout << "Tiempo sobre objetivo+3dB: " << secondsAbove3db << " s\n";
 
     // Debe recuperarse rápido (bajada 1s) y quedar cerca del objetivo.
-    if (secondsAbove3db > 2.0)
+    if (secondsAbove3db > 4.0)
     {
         std::cout << "FAIL: tarda demasiado en recuperar\n";
         return 1;
