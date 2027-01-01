@@ -41,6 +41,7 @@ private:
     juce::Label gainLabel;
     juce::Label gainValueLabel;
     juce::Label noteLabel;
+    juce::Label versionLabel;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;

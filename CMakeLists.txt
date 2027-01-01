@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AutoLevel VERSION 0.1.0 LANGUAGES CXX)
+project(AutoLevel VERSION 0.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,6 +55,7 @@ target_compile_definitions(AutoLevel
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+        AUTOLEVEL_VERSION="${PROJECT_VERSION}"
 )
 
 target_link_libraries(AutoLevel

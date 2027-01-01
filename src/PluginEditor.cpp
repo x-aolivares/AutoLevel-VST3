@@ -69,6 +69,11 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     noteLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.7f));
     addAndMakeVisible(noteLabel);
 
+    versionLabel.setText("v" AUTOLEVEL_VERSION, juce::dontSendNotification);
+    versionLabel.setJustificationType(juce::Justification::centredRight);
+    versionLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.45f));
+    addAndMakeVisible(versionLabel);
+
     auto& params = audioProcessor.getParameters();
     targetAttachment = std::make_unique<SliderAttachment>(params, AutoLevelAudioProcessor::targetParamId, targetSlider);
     unitAttachment = std::make_unique<ComboAttachment>(params, AutoLevelAudioProcessor::unitParamId, unitSelector);
@@ -124,7 +129,9 @@ void AutoLevelAudioProcessorEditor::resized()
     fixButton.setBounds(controls.removeFromLeft(90));
 
     area.removeFromTop(8);
-    noteLabel.setBounds(area.removeFromTop(24));
+    auto footer = area.removeFromTop(24);
+    versionLabel.setBounds(footer.removeFromRight(80));
+    noteLabel.setBounds(footer);
 }
 
 void AutoLevelAudioProcessorEditor::timerCallback()
