@@ -1,0 +1,75 @@
+# AutoLevel (prototipo VST3)
+
+Plugin de nivel automático para Cubase 15 Pro (VST3). Fase actual: **fase 1 (ganancia manual + base del proyecto)**.
+
+## Objetivo
+
+Medir el volumen de la señal y aplicar **solo ganancia** hasta llegar a un objetivo, para comparar cadenas con/sin plugins sin que el volumen engañe.
+
+## Reglas no negociables
+
+- Única operación sobre audio: `muestraSalida = muestraEntrada * gananciaLineal`.
+- La misma ganancia positiva se aplica a todos los canales (sin cambios de polaridad, paneo ni imagen estéreo).
+- Sin EQ, compresor, limitador, saturación, dithering ni oversampling en la ruta de audio.
+- Latencia cero (`getTailLengthSeconds() == 0`, sin lookahead).
+- Los filtros de medición (ponderación K) trabajan sobre una **copia** de la señal, nunca sobre la que sale.
+- Con bypass o con ganancia de 0 dB, la salida es idéntica a la entrada (camino de identidad).
+- Hilo de audio: sin reservas de memoria, sin locks, sin acceso a disco.
+
+## Estructura
+
+```
+plugins/AutoLevel/
+  CMakeLists.txt
+  README.md
+  src/
+    PluginProcessor.h/.cpp   # Host/JUCE, parámetros, processBlock
+    PluginEditor.h/.cpp      # UI provisional (fase 1). UI final tras aprobar boceto.
+    dsp/
+      GainProcessor.h        # Ganancia lineal uniforme (fase 1)
+      LevelMeter.h           # (fase 2) LUFS/RMS sobre copia
+      GainComputer.h         # (fase 3) objetivo - medido, límite, hold en silencio
+      Smoothing.h            # (fase 3) rampa muestra a muestra
+```
+
+## Fase 1 (actual)
+
+- Parámetro `Ganancia` de -24 a +24 dB.
+- Aplicación uniforme por canal, muestra a muestra.
+- 0 dB = camino de identidad (no se tocan las muestras).
+- Editor provisional mínimo (solo para probar). **No es el diseño final.**
+
+### Prueba de aceptación fase 1
+
+1. **Null test**: con 0 dB (y en bypass del host), restar entrada y salida da silencio.
+2. **Ganancia pura**: con ganancia fija, compensar la salida con la ganancia inversa anula la entrada (salvo error de redondeo).
+
+## Decisiones aprobadas (boceto)
+
+- Boceto aprobado con **barra horizontal** para la ganancia (no aguja).
+- **Fijar**: congela la ganancia aplicada y sigue midiendo/mostrando; luz de estado encendida.
+- **Velocidades** (constantes configurables): Lenta = 5 s, Media = 3 s, Rápida = 1 s.
+- Medidores de entrada/salida muestran la **unidad elegida** (LUFS o RMS). El **pico en dBFS** se muestra aparte.
+- Ejemplo de referencia: entrada -18.2 (LUFS/RMS) y objetivo -15.0 => ganancia +3.2 dB.
+
+## Roadmap
+
+1. **Fase 1**: ganancia manual + null test. *(actual)*
+2. **Fase 2**: medición LUFS (ITU-R BS.1770, short-term 3 s, p. ej. libebur128) y RMS (ventana 3 s) sobre copia de la señal.
+3. **Fase 3**: ajuste automático (`gananciaDb = objetivo - nivelMedido`, limitado a ±máx), suavizado muestra a muestra, hold bajo -60 / silencio, aviso de pico > 0 dBFS (solo aviso, sin limitar).
+4. **Fase 4**: interfaz final (según boceto aprobado).
+
+## Compilación (Windows / CMake)
+
+Requiere JUCE instalado localmente (ver pasos detallados abajo).
+
+```powershell
+cmake -S plugins/AutoLevel -B plugins/AutoLevel/build -DJUCE_DIR=C:/ruta/a/JUCE
+cmake --build plugins/AutoLevel/build --config Release
+```
+
+El formato generado es VST3. Puedes activar `SHOULD_COPY_PLUGIN_AFTER_BUILD` en `CMakeLists.txt` o copiar el `.vst3` a la carpeta VST3 de Cubase.
+
+## Licencia
+
+Este proyecto se distribuye bajo **GPL-3.0** (ver `LICENSE`). JUCE se usa bajo su opción GPLv3; al distribuir binarios debes cumplir los términos de la GPL (incluida la disponibilidad del código fuente correspondiente). libebur128 (fase 2) también requiere revisión de licencia.
