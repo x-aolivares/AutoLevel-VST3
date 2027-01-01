@@ -9,7 +9,7 @@ public:
     void prepare(double newSampleRate)
     {
         sampleRate = (newSampleRate > 0.0 ? newSampleRate : 44100.0);
-        updateCoefficient();
+        updateCoefficients();
     }
 
     void reset(float gainLinear)
@@ -18,10 +18,17 @@ public:
         target = gainLinear;
     }
 
-    void setTimeSeconds(float seconds)
+    // Tiempo para SUBIR ganancia (aumentar). Bajar siempre usa fastDecreaseSeconds.
+    void setIncreaseTimeSeconds(float seconds)
     {
-        timeSeconds = std::max(0.001f, seconds);
-        updateCoefficient();
+        increaseTimeSeconds = std::max(0.001f, seconds);
+        updateCoefficients();
+    }
+
+    void setDecreaseTimeSeconds(float seconds)
+    {
+        decreaseTimeSeconds = std::max(0.001f, seconds);
+        updateCoefficients();
     }
 
     void setTargetLinear(float gainLinear)
@@ -29,10 +36,10 @@ public:
         target = gainLinear;
     }
 
-    // Avanza una muestra. Llamar por muestra en el hilo de audio.
     inline float getNext()
     {
-        current += (target - current) * coefficient;
+        const float coeff = (target < current) ? decreaseCoefficient : increaseCoefficient;
+        current += (target - current) * coeff;
         return current;
     }
 
@@ -40,16 +47,23 @@ public:
     float getTarget() const { return target; }
 
 private:
-    void updateCoefficient()
+    static float coeffForTime(double timeSeconds, double sr)
     {
-        // Coeficiente exponencial por muestra para aproximarse suavemente.
-        const double samples = timeSeconds * sampleRate;
-        coefficient = static_cast<float>(1.0 - std::exp(-1.0 / std::max(1.0, samples)));
+        const double samples = timeSeconds * sr;
+        return static_cast<float>(1.0 - std::exp(-1.0 / std::max(1.0, samples)));
+    }
+
+    void updateCoefficients()
+    {
+        increaseCoefficient = coeffForTime(increaseTimeSeconds, sampleRate);
+        decreaseCoefficient = coeffForTime(decreaseTimeSeconds, sampleRate);
     }
 
     double sampleRate = 44100.0;
-    float timeSeconds = 5.0f;
-    float coefficient = 0.0001f;
+    float increaseTimeSeconds = 5.0f;
+    float decreaseTimeSeconds = 1.0f;
+    float increaseCoefficient = 0.0001f;
+    float decreaseCoefficient = 0.001f;
     float current = 1.0f;
     float target = 1.0f;
 };

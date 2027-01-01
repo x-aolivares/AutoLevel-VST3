@@ -1,6 +1,9 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <algorithm>
+#include <cmath>
+
 AutoLevelAudioProcessor::AutoLevelAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -85,6 +88,43 @@ bool AutoLevelAudioProcessor::isFixEnabled() const
     return fixParameter != nullptr && fixParameter->load(std::memory_order_relaxed) > 0.5f;
 }
 
+static bool bufferHasSignal(const juce::AudioBuffer<float>& buffer, float thresholdDbfs = -60.0f)
+{
+    const float threshold = juce::Decibels::decibelsToGain(thresholdDbfs);
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    {
+        const auto* data = buffer.getReadPointer(ch);
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            if (std::abs(data[i]) > threshold)
+                return true;
+        }
+    }
+    return false;
+}
+
+static float bufferRmsDb(const juce::AudioBuffer<float>& buffer)
+{
+    const int numChannels = buffer.getNumChannels();
+    const int numSamples = buffer.getNumSamples();
+    if (numChannels <= 0 || numSamples <= 0)
+        return -100.0f;
+
+    double sumSquares = 0.0;
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        const auto* data = buffer.getReadPointer(ch);
+        for (int i = 0; i < numSamples; ++i)
+            sumSquares += static_cast<double>(data[i]) * static_cast<double>(data[i]);
+    }
+
+    const double mean = sumSquares / (static_cast<double>(numChannels) * static_cast<double>(numSamples));
+    if (mean <= 1.0e-12)
+        return -100.0f;
+
+    return static_cast<float>(10.0 * std::log10(mean));
+}
+
 void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -110,17 +150,38 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     inputMeter.processBlock(buffer);
 
     const float measuredInput = useLufs ? inputMeter.getLufsShortTerm() : inputMeter.getRms();
-    const bool signalPresent = measuredInput > -60.0f && measuredInput > -99.0f;
+    const bool measurementValid = inputMeter.hasValidMeasurement();
+    const bool levelAboveThreshold = measuredInput > -60.0f && measuredInput > -99.0f;
+    const bool blockSignal = bufferHasSignal(buffer, -60.0f);
+
+    bool transportRunning = true;
+    if (auto* playHead = getPlayHead())
+    {
+        if (auto pos = playHead->getPosition())
+            transportRunning = pos->getIsPlaying();
+    }
 
     if (fixEnabled)
     {
         // Congela la ganancia aplicada; sigue midiendo.
         gainProcessor.freeze();
     }
+    else if (!measurementValid || !transportRunning || !blockSignal)
+    {
+        // No subir ganancia sin medición válida; en silencio/transporte detenido mantener última ganancia.
+        gainProcessor.setTargetDb(gainComputer.getLastGainDb());
+    }
     else
     {
-        const float desiredGainDb = gainComputer.computeDb(measuredInput, signalPresent);
-        gainProcessor.setTargetDb(desiredGainDb);
+        const float desiredGainDb = gainComputer.computeDb(measuredInput, levelAboveThreshold);
+
+        // Protección rápida: si el bloque actual es más fuerte que lo que asume la ventana de 3 s,
+        // baja la ganancia ya (evita overshoot en transiciones bajo->fuerte).
+        const float fastInputDb = bufferRmsDb(buffer);
+        const float fastDesiredGainDb = juce::jlimit(-24.0f, 24.0f, targetDb - fastInputDb);
+        const float safeDesiredGainDb = std::min(desiredGainDb, fastDesiredGainDb);
+
+        gainProcessor.setTargetDb(safeDesiredGainDb);
     }
 
     // Única operación sobre el audio: ganancia lineal uniforme (suavizada por muestra).

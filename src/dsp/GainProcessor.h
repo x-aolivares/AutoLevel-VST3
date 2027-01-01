@@ -13,6 +13,7 @@ public:
     void prepare(double sampleRate)
     {
         smoother.prepare(sampleRate);
+        smoother.setDecreaseTimeSeconds(1.0f); // bajar ganancia rápido (seguridad ante audio fuerte)
         smoother.reset(currentLinear.load(std::memory_order_relaxed));
     }
 
@@ -34,9 +35,10 @@ public:
         targetDb.store(juce::Decibels::gainToDecibels(current, -100.0f), std::memory_order_relaxed);
     }
 
+    // Velocidad elegida = tiempo para SUBIR ganancia.
     void setSpeedSeconds(float seconds)
     {
-        smoother.setTimeSeconds(seconds);
+        smoother.setIncreaseTimeSeconds(seconds);
     }
 
     float getTargetDb() const { return targetDb.load(std::memory_order_relaxed); }
@@ -51,7 +53,6 @@ public:
         if (numChannels <= 0 || numSamples <= 0)
             return;
 
-        // Camino rápido: objetivo y actual en 1.0 (0 dB) => identidad bit a bit.
         const float targetLinear = smoother.getTarget();
         const float current = smoother.getCurrent();
         if (current == 1.0f && targetLinear == 1.0f)
@@ -66,13 +67,8 @@ public:
 
             for (int ch = 0; ch < numChannels; ++ch)
                 buffer.getWritePointer(ch)[i] *= gain;
-
-            // Guardar último valor del bloque para UI (sin atomic por muestra).
-            if (i == numSamples - 1)
-                currentLinear.store(gain, std::memory_order_relaxed);
         }
 
-        // Si el bloque fue procesado, asegurar estado actual publicado.
         currentLinear.store(smoother.getCurrent(), std::memory_order_relaxed);
     }
 

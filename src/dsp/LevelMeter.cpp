@@ -54,6 +54,7 @@ void LevelMeter::reset()
 
     currentBlockIndex = 0;
     samplesInCurrentBlock = 0;
+    filledBlocks = 0;
     currentAccum = {};
 
     for (auto& filter : preFilters)
@@ -64,6 +65,7 @@ void LevelMeter::reset()
     lufsShortTerm.store(minusInfinityDb, std::memory_order_relaxed);
     rmsLevel.store(minusInfinityDb, std::memory_order_relaxed);
     peakDbfs.store(minusInfinityDb, std::memory_order_relaxed);
+    windowFull.store(false, std::memory_order_relaxed);
 }
 
 void LevelMeter::processBlock(const juce::AudioBuffer<float>& buffer)
@@ -127,6 +129,13 @@ void LevelMeter::processBlock(const juce::AudioBuffer<float>& buffer)
             currentBlockIndex = (currentBlockIndex + 1) % numBlocks;
             currentAccum = {};
             samplesInCurrentBlock = 0;
+
+            if (filledBlocks < numBlocks)
+            {
+                ++filledBlocks;
+                if (filledBlocks >= numBlocks)
+                    windowFull.store(true, std::memory_order_relaxed);
+            }
 
             // Calcular niveles sobre la ventana completa (3 s)
             double totalWeighted = 0.0;

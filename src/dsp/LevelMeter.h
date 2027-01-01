@@ -24,6 +24,7 @@ public:
     float getLufsShortTerm() const { return lufsShortTerm.load(std::memory_order_relaxed); }
     float getRms() const { return rmsLevel.load(std::memory_order_relaxed); }
     float getPeakDbfs() const { return peakDbfs.load(std::memory_order_relaxed); }
+    bool hasValidMeasurement() const { return windowFull.load(std::memory_order_relaxed); }
 
 private:
     struct BlockEnergy
@@ -59,4 +60,6 @@ private:
     std::atomic<float> lufsShortTerm { -100.0f };
     std::atomic<float> rmsLevel { -100.0f };
     std::atomic<float> peakDbfs { -100.0f };
+    std::atomic<bool> windowFull { false };
+    int filledBlocks = 0;
 };
