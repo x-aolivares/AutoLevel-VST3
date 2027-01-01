@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "dsp/GainProcessor.h"
+#include "dsp/GainComputer.h"
 #include "dsp/LevelMeter.h"
 
 class AutoLevelAudioProcessor : public juce::AudioProcessor
@@ -44,17 +45,28 @@ public:
     float getOutputRms() const { return outputMeter.getRms(); }
     float getInputPeakDbfs() const { return inputMeter.getPeakDbfs(); }
     float getOutputPeakDbfs() const { return outputMeter.getPeakDbfs(); }
+    float getAppliedGainDb() const { return gainProcessor.getCurrentDb(); }
+    bool isFixEnabled() const;
 
-    static constexpr const char* gainParamId = "gainDb";
+    static constexpr const char* targetParamId = "targetDb";
+    static constexpr const char* speedParamId = "speed";
+    static constexpr const char* fixParamId = "fix";
+    static constexpr const char* unitParamId = "unit";
 
 private:
-    void updateGainFromParameter();
+    float getSelectedSpeedSeconds() const;
+    bool isUsingLufs() const;
 
     juce::AudioProcessorValueTreeState parameters;
     GainProcessor gainProcessor;
+    GainComputer gainComputer;
     LevelMeter inputMeter;
     LevelMeter outputMeter;
-    std::atomic<float>* gainParameter = nullptr;
+
+    std::atomic<float>* targetParameter = nullptr;
+    std::atomic<float>* speedParameter = nullptr;
+    std::atomic<float>* fixParameter = nullptr;
+    std::atomic<float>* unitParameter = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessor)
 };

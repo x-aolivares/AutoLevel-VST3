@@ -8,21 +8,39 @@ AutoLevelAudioProcessor::AutoLevelAudioProcessor()
       parameters(*this, nullptr, "PARAMS",
                  {
                      std::make_unique<juce::AudioParameterFloat>(
-                         juce::ParameterID { gainParamId, 1 },
-                         "Ganancia",
-                         juce::NormalisableRange<float>(-24.0f, 24.0f, 0.01f),
-                         0.0f,
-                         juce::AudioParameterFloatAttributes().withLabel("dB"))
+                         juce::ParameterID { targetParamId, 1 },
+                         "Objetivo",
+                         juce::NormalisableRange<float>(-40.0f, -6.0f, 0.1f),
+                         -15.0f,
+                         juce::AudioParameterFloatAttributes().withLabel("dB")),
+                     std::make_unique<juce::AudioParameterChoice>(
+                         juce::ParameterID { speedParamId, 1 },
+                         "Velocidad",
+                         juce::StringArray { "Lenta (5 s)", "Media (3 s)", "Rapida (1 s)" },
+                         0),
+                     std::make_unique<juce::AudioParameterBool>(
+                         juce::ParameterID { fixParamId, 1 },
+                         "Fijar",
+                         false),
+                     std::make_unique<juce::AudioParameterChoice>(
+                         juce::ParameterID { unitParamId, 1 },
+                         "Unidad",
+                         juce::StringArray { "LUFS", "RMS" },
+                         0)
                  })
 {
-    gainParameter = parameters.getRawParameterValue(gainParamId);
+    targetParameter = parameters.getRawParameterValue(targetParamId);
+    speedParameter = parameters.getRawParameterValue(speedParamId);
+    fixParameter = parameters.getRawParameterValue(fixParamId);
+    unitParameter = parameters.getRawParameterValue(unitParamId);
 }
 
 void AutoLevelAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    updateGainFromParameter();
     inputMeter.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
     outputMeter.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    gainProcessor.prepare(sampleRate);
+    gainProcessor.setSpeedSeconds(getSelectedSpeedSeconds());
 }
 
 void AutoLevelAudioProcessor::releaseResources()
@@ -41,8 +59,30 @@ bool AutoLevelAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts)
     if (mainOutput != mainInput)
         return false;
 
-    // Soporta mono y estéreo (y layouts iguales en general).
     return mainOutput.size() <= 8;
+}
+
+float AutoLevelAudioProcessor::getSelectedSpeedSeconds() const
+{
+    const int index = speedParameter != nullptr ? static_cast<int>(speedParameter->load(std::memory_order_relaxed)) : 0;
+    switch (index)
+    {
+        case 1:  return 3.0f; // Media
+        case 2:  return 1.0f; // Rápida
+        case 0:
+        default: return 5.0f; // Lenta
+    }
+}
+
+bool AutoLevelAudioProcessor::isUsingLufs() const
+{
+    const int index = unitParameter != nullptr ? static_cast<int>(unitParameter->load(std::memory_order_relaxed)) : 0;
+    return index == 0;
+}
+
+bool AutoLevelAudioProcessor::isFixEnabled() const
+{
+    return fixParameter != nullptr && fixParameter->load(std::memory_order_relaxed) > 0.5f;
 }
 
 void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -54,29 +94,40 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const int totalOutputChannels = getTotalNumOutputChannels();
     const int numSamples = buffer.getNumSamples();
 
-    // Limpia canales de salida extra (si los hubiera) sin tocar la ruta principal.
     for (int channel = totalInputChannels; channel < totalOutputChannels; ++channel)
         buffer.clear(channel, 0, numSamples);
 
-    updateGainFromParameter();
+    const float targetDb = targetParameter != nullptr ? targetParameter->load(std::memory_order_relaxed) : -15.0f;
+    const bool fixEnabled = isFixEnabled();
+    const bool useLufs = isUsingLufs();
+    const float speedSeconds = getSelectedSpeedSeconds();
 
-    // Medición de entrada sobre copia/lectura (no modifica el buffer).
+    gainComputer.setTargetDb(targetDb);
+    gainComputer.setMaxGainDb(24.0f);
+    gainProcessor.setSpeedSeconds(speedSeconds);
+
+    // Medición de entrada sobre lectura (no modifica el buffer).
     inputMeter.processBlock(buffer);
 
-    // Única operación sobre el audio: ganancia lineal uniforme.
+    const float measuredInput = useLufs ? inputMeter.getLufsShortTerm() : inputMeter.getRms();
+    const bool signalPresent = measuredInput > -60.0f && measuredInput > -99.0f;
+
+    if (fixEnabled)
+    {
+        // Congela la ganancia aplicada; sigue midiendo.
+        gainProcessor.freeze();
+    }
+    else
+    {
+        const float desiredGainDb = gainComputer.computeDb(measuredInput, signalPresent);
+        gainProcessor.setTargetDb(desiredGainDb);
+    }
+
+    // Única operación sobre el audio: ganancia lineal uniforme (suavizada por muestra).
     gainProcessor.process(buffer);
 
     // Medición de salida sobre lectura (no modifica el buffer).
     outputMeter.processBlock(buffer);
-}
-
-void AutoLevelAudioProcessor::updateGainFromParameter()
-{
-    if (gainParameter == nullptr)
-        return;
-
-    // Lectura atómica; sin locks. La conversión dB->lineal ocurre en GainProcessor.
-    gainProcessor.setGainDb(gainParameter->load(std::memory_order_relaxed));
 }
 
 bool AutoLevelAudioProcessor::hasEditor() const
@@ -120,7 +171,6 @@ void AutoLevelAudioProcessor::setStateInformation(const void* data, int sizeInBy
         parameters.replaceState(juce::ValueTree::fromXml(*xmlState));
 }
 
-// JUCE crea la instancia del plugin con esta función.
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new AutoLevelAudioProcessor();

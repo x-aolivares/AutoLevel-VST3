@@ -3,8 +3,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
-// Editor provisional de fase 2 (ganancia manual + medición visible).
-// La interfaz final se implementa después de aprobar el boceto.
 class AutoLevelAudioProcessorEditor : public juce::AudioProcessorEditor,
                                       private juce::Timer
 {
@@ -17,27 +15,41 @@ public:
 
 private:
     void timerCallback() override;
-    void updateMeterLabels();
-    static juce::String formatDb(float value);
+    void updateDisplays();
+    static juce::String formatLevel(float value, bool isLufs);
 
     AutoLevelAudioProcessor& audioProcessor;
 
-    juce::Slider gainSlider;
-    juce::Label gainLabel;
     juce::Label titleLabel;
+
+    juce::Slider targetSlider;
+    juce::Label targetLabel;
+    juce::Label targetValueLabel;
 
     juce::ComboBox unitSelector;
     juce::Label unitLabel;
+    juce::ComboBox speedSelector;
+    juce::Label speedLabel;
+    juce::ToggleButton fixButton;
+
     juce::Label inputLabel;
     juce::Label outputLabel;
     juce::Label inputValueLabel;
     juce::Label outputValueLabel;
     juce::Label inputPeakLabel;
     juce::Label outputPeakLabel;
+    juce::Label gainLabel;
+    juce::Label gainValueLabel;
     juce::Label noteLabel;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    std::unique_ptr<SliderAttachment> gainAttachment;
+    using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
+    std::unique_ptr<SliderAttachment> targetAttachment;
+    std::unique_ptr<ComboAttachment> unitAttachment;
+    std::unique_ptr<ComboAttachment> speedAttachment;
+    std::unique_ptr<ButtonAttachment> fixAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessorEditor)
 };

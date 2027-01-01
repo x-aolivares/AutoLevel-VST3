@@ -1,16 +1,29 @@
 #pragma once
 
-// Fase 3: cálculo de ganancia objetivo.
-// gananciaDb = objetivo - nivelMedido, limitada a +/-maxGainDb.
-// Si el nivel medido indica silencio/por debajo de -60, mantiene la última ganancia.
+#include <algorithm>
+#include <cmath>
+
 class GainComputer
 {
 public:
-    void setTargetDb(float newTargetDb);
-    void setMaxGainDb(float newMaxGainDb);
+    void setTargetDb(float newTargetDb) { targetDb = newTargetDb; }
+    void setMaxGainDb(float newMaxGainDb) { maxGainDb = std::abs(newMaxGainDb); }
 
-    float computeGainDb(float measuredLevelDb, bool signalPresent) const;
-    float getLastGainDb() const;
+    float getTargetDb() const { return targetDb; }
+    float getMaxGainDb() const { return maxGainDb; }
+
+    // signalPresent: false cuando silencio o por debajo de -60 dB.
+    float computeDb(float measuredLevelDb, bool signalPresent)
+    {
+        if (!signalPresent)
+            return lastGainDb;
+
+        const float raw = targetDb - measuredLevelDb;
+        lastGainDb = std::clamp(raw, -maxGainDb, maxGainDb);
+        return lastGainDb;
+    }
+
+    float getLastGainDb() const { return lastGainDb; }
 
 private:
     float targetDb = -15.0f;
