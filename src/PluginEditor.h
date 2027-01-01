@@ -1,144 +1,83 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 #include "PluginProcessor.h"
 
 namespace Ui
 {
-inline constexpr int kPadding = 16;
-inline constexpr int kGap = 10;
-inline constexpr int kTopBarHeight = 44;
-inline constexpr int kControlsRowHeight = 72;
-inline constexpr int kGainBarHeight = 96;
-inline constexpr int kMinControlHeight = 28;
-inline constexpr int kLabelHeight = 18;
-inline constexpr int kMeterScaleWidth = 34;
-inline constexpr int kCorner = 8;
+// Dimensiones nativas exactas de faceplate.png (16:9).
+inline constexpr float kDesignWidth  = 1344.0f;
+inline constexpr float kDesignHeight = 756.0f;
 
-inline constexpr float kFontTitle = 14.0f;
-inline constexpr float kFontLabel = 12.0f;
-inline constexpr float kFontValue = 15.0f;
-inline constexpr float kFontBigValue = 30.0f;
-inline constexpr float kFontSmall = 11.0f;
+// Geometría de perillas en coordenadas nativas (1344x756).
+inline constexpr float kTargetKnobCx = 290.0f;
+inline constexpr float kTargetKnobCy = 290.0f;
+inline constexpr float kTargetKnobRadius = 76.0f;
 
-const juce::Colour kBgTop      (0xff2d3136u);
-const juce::Colour kBgBottom   (0xff191c20u);
-const juce::Colour kPanel      (0xff222529u);
-const juce::Colour kPanelEdge  (0xff464b52u);
-const juce::Colour kText       (0xffe4e4e0u);
-const juce::Colour kTextDim    (0xff9a9da2u);
-const juce::Colour kAmber      (0xffd6a85au);
-const juce::Colour kGreen      (0xff7fd37au);
-const juce::Colour kYellow     (0xffe2c45au);
-const juce::Colour kRed        (0xffe05a5au);
-const juce::Colour kMeterBg    (0xff101214u);
+inline constexpr float kLookaheadKnobCx = 508.0f;
+inline constexpr float kLookaheadKnobCy = 248.0f;
+inline constexpr float kSmallKnobRadius = 44.0f;
+
+inline constexpr float kSpeedKnobCx = 688.0f;
+inline constexpr float kSpeedKnobCy = 248.0f;
+
+inline constexpr float kKnobAssetFillRatio = 0.926f; // 1 / 1.08 (margen transparente del PNG)
+
+// Barridos angulares (0 = arriba, horario +).
+inline constexpr float kTargetStartAngle    = juce::MathConstants<float>::pi * 1.25f; // -135° (-40 dB)
+inline constexpr float kTargetEndAngle      = juce::MathConstants<float>::pi * 2.75f; // +135° (-6 dB)
+inline constexpr float kLookaheadStartAngle = -0.7330383f;                            // -42° (OFF)
+inline constexpr float kLookaheadEndAngle   =  0.7330383f;                            // +42° (3 s)
+inline constexpr float kSpeedStartAngle     = -juce::MathConstants<float>::halfPi;    // -90° (5 s)
+inline constexpr float kSpeedEndAngle       =  juce::MathConstants<float>::halfPi;    // +90° (1 s)
+
+// Rectángulos interiores medidos sobre faceplate.png.
+inline constexpr float kVuDialX = 887.0f;
+inline constexpr float kVuDialY = 216.0f;
+inline constexpr float kVuDialW = 249.0f;
+inline constexpr float kVuDialH = 126.0f;
+
+inline constexpr float kAnalyzerX = 228.0f;
+inline constexpr float kAnalyzerY = 474.0f;
+inline constexpr float kAnalyzerW = 888.0f;
+inline constexpr float kAnalyzerH = 186.0f;
+
+// Paleta serigrafiada, botones y fósforo ámbar.
+const juce::Colour kInk          (0xff1e1c18u);
+const juce::Colour kInkDim       (0xff4a453bu);
+const juce::Colour kPointer      (0xfff4efe2u);
+const juce::Colour kVuRed        (0xffc92e24u);
+const juce::Colour kAmberGlow    (0xffffbe55u);
+const juce::Colour kAmberTrace   (0xffffb94eu);
+const juce::Colour kCreamTrace   (0xffe6dcc2u);
+const juce::Colour kGridLine     (0xff5a4a33u);
 }
 
 class AutoLevelLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     AutoLevelLookAndFeel();
+
     void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
                           float sliderPosProportional, float rotaryStartAngle,
                           float rotaryEndAngle, juce::Slider&) override;
-    void drawComboBox(juce::Graphics&, int width, int height, bool isButtonDown,
-                      int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox&) override;
-    void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool, bool) override;
-};
-
-class HeaderComponent : public juce::Component
-{
-public:
-    HeaderComponent(AutoLevelAudioProcessor& processor);
-    void resized() override;
-    void paint(juce::Graphics&) override;
 
 private:
-    AutoLevelAudioProcessor& processor;
-    juce::TextButton presetButton { "Preset" };
-    juce::TextButton abButton { "A/B" };
-    juce::TextButton undoButton { "Deshacer" };
-    juce::ToggleButton bypassButton { "BYPASS" };
-    juce::Label versionLabel;
-
-    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
-    std::unique_ptr<ButtonAttachment> bypassAttachment;
-
-    juce::ValueTree snapshotA;
-    juce::ValueTree snapshotB;
-    bool isB = false;
+    juce::Image knobBaseImage;
 };
 
-class MeterComponent : public juce::Component
+class RackButton : public juce::Button
 {
 public:
-    MeterComponent(const juce::String& title, bool isInput);
-    void setValues(float levelDb, float peakDb, bool isLufs, bool clip);
-    void paint(juce::Graphics&) override;
+    explicit RackButton(const juce::String& labelText);
+    void setLit(bool shouldBeLit);
+    bool isLit() const { return lit; }
+    void paintButton(juce::Graphics&, bool shouldDrawButtonAsHighlighted,
+                     bool shouldDrawButtonAsDown) override;
 
 private:
-    juce::String title;
-    bool isInput = true;
-    float levelDb = -100.0f;
-    float peakDb = -100.0f;
-    float peakHoldDb = -100.0f;
-    int peakHoldTicks = 0;
-    bool isLufs = true;
-    bool clip = false;
-};
-
-class ObjetivoComponent : public juce::Component
-{
-public:
-    ObjetivoComponent(AutoLevelAudioProcessor& processor);
-    void resized() override;
-    void paint(juce::Graphics&) override;
-    void refresh();
-
-private:
-    AutoLevelAudioProcessor& processor;
-    juce::Slider targetSlider;
-    juce::Label valueLabel;
-    juce::Label unitLabel;
-
-    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    std::unique_ptr<SliderAttachment> targetAttachment;
-};
-
-class GananciaAplicadaComponent : public juce::Component
-{
-public:
-    explicit GananciaAplicadaComponent(AutoLevelAudioProcessor& processor);
-    void paint(juce::Graphics&) override;
-
-private:
-    AutoLevelAudioProcessor& processor;
-};
-
-class ControlesComponent : public juce::Component
-{
-public:
-    ControlesComponent(AutoLevelAudioProcessor& processor);
-    void resized() override;
-
-private:
-    AutoLevelAudioProcessor& processor;
-    juce::ComboBox unitSelector;
-    juce::ComboBox speedSelector;
-    juce::ToggleButton fixButton { "Fijar" };
-    juce::ToggleButton lookaheadButton { "Lookahead 3 s" };
-
-    juce::Label unitLabel;
-    juce::Label speedLabel;
-    juce::Label fixLabel;
-    juce::Label lookaheadLabel;
-
-    using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
-    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
-    std::unique_ptr<ComboAttachment> unitAttachment;
-    std::unique_ptr<ComboAttachment> speedAttachment;
-    std::unique_ptr<ButtonAttachment> fixAttachment;
-    std::unique_ptr<ButtonAttachment> lookaheadAttachment;
+    bool lit = false;
 };
 
 class AutoLevelAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -149,20 +88,52 @@ public:
     ~AutoLevelAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
+
+    // Permite forzar un tick visual (lecturas + medidor + historial) en snapshots.
+    void stepMetersAndRefresh();
 
 private:
     void timerCallback() override;
+    void drawTargetScale(juce::Graphics& g, float scale) const;
+    void drawLookaheadScale(juce::Graphics& g, float scale) const;
+    void drawSpeedScale(juce::Graphics& g, float scale) const;
+    void drawControlBracket(juce::Graphics& g, float scale) const;
+    void drawVuMeter(juce::Graphics& g, float scale) const;
+    void drawAnalyzer(juce::Graphics& g, float scale) const;
+    void drawVersionText(juce::Graphics& g, float scale) const;
 
     AutoLevelAudioProcessor& audioProcessor;
     AutoLevelLookAndFeel lookAndFeel;
 
-    HeaderComponent header;
-    MeterComponent inputMeter;
-    ObjetivoComponent objetivo;
-    MeterComponent outputMeter;
-    GananciaAplicadaComponent ganancia;
-    ControlesComponent controles;
+    juce::Image faceplateImage;
+
+    juce::Slider targetSlider;
+    juce::Slider lookaheadSlider;
+    juce::Slider speedSlider;
+
+    RackButton fixButton  { "FIJAR" };
+    RackButton lufsButton { "LUFS" };
+    RackButton rmsButton  { "RMS" };
+
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    std::unique_ptr<SliderAttachment> targetAttachment;
+    std::unique_ptr<SliderAttachment> lookaheadAttachment;
+    std::unique_ptr<SliderAttachment> speedAttachment;
+    std::unique_ptr<ButtonAttachment> fixAttachment;
+    std::unique_ptr<juce::ParameterAttachment> unitAttachment;
+
+    // Balística del vúmetro de GANANCIA.
+    float displayedGainDb = 0.0f;
+
+    // Historial del analizador (240 puntos ≈ 12 s a 20 Hz).
+    static constexpr int kHistorySize = 240;
+    std::array<float, kHistorySize> outputHistoryDb {};
+    std::array<float, kHistorySize> inputHistoryDb {};
+    int historyWriteIndex = 0;
+    bool historyFilled = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessorEditor)
 };

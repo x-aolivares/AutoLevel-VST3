@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AutoLevel VERSION 0.5.3 LANGUAGES CXX)
+project(AutoLevel VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,6 +23,12 @@ else()
     )
     FetchContent_MakeAvailable(JUCE)
 endif()
+
+juce_add_binary_data(AutoLevelAssets
+    SOURCES
+        src/ui/assets/faceplate.png
+        src/ui/assets/knob_base.png
+)
 
 juce_add_plugin(AutoLevel
     COMPANY_NAME "Prototype"
@@ -60,6 +66,7 @@ target_compile_definitions(AutoLevel
 
 target_link_libraries(AutoLevel
     PRIVATE
+        AutoLevelAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
@@ -88,11 +95,13 @@ target_compile_definitions(AutoLevelPreview
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_MODAL_LOOPS_PERMITTED=1
         AUTOLEVEL_VERSION="${PROJECT_VERSION}"
 )
 
 target_link_libraries(AutoLevelPreview
     PRIVATE
+        AutoLevelAssets
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_gui_basics

@@ -1,454 +1,291 @@
 #include "PluginEditor.h"
+#include "BinaryData.h"
+
+#include <cmath>
+
+namespace
+{
+float valueToAngle(float value, float minVal, float maxVal, float startAngle, float endAngle)
+{
+    const float t = juce::jlimit(0.0f, 1.0f, (value - minVal) / (maxVal - minVal));
+    return startAngle + t * (endAngle - startAngle);
+}
+
+// Punto sobre un círculo usando la convención de rotación JUCE (0 = arriba, horario +).
+juce::Point<float> polarPoint(juce::Point<float> centre, float radius, float angleRad)
+{
+    return {
+        centre.x + std::sin(angleRad) * radius,
+        centre.y - std::cos(angleRad) * radius
+    };
+}
+
+float dbToAnalyzerY(float db, juce::Rectangle<float> area)
+{
+    const float clamped = juce::jlimit(-44.0f, 2.0f, db);
+    return juce::jmap(clamped, -44.0f, 2.0f, area.getBottom(), area.getY());
+}
+}
 
 AutoLevelLookAndFeel::AutoLevelLookAndFeel()
 {
-    setColour(juce::Label::textColourId, Ui::kText);
-    setColour(juce::ComboBox::backgroundColourId, Ui::kPanel);
-    setColour(juce::ComboBox::textColourId, Ui::kText);
-    setColour(juce::ComboBox::outlineColourId, Ui::kPanelEdge);
-    setColour(juce::PopupMenu::backgroundColourId, Ui::kPanel);
-    setColour(juce::PopupMenu::textColourId, Ui::kText);
-    setColour(juce::PopupMenu::highlightedBackgroundColourId, Ui::kAmber.withAlpha(0.25f));
-    setColour(juce::TextButton::buttonColourId, Ui::kPanel);
-    setColour(juce::TextButton::textColourOffId, Ui::kText);
+    knobBaseImage = juce::ImageCache::getFromMemory(BinaryData::knob_base_png,
+                                                    BinaryData::knob_base_pngSize);
+    setColour(juce::Label::textColourId, Ui::kInk);
 }
 
 void AutoLevelLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                             float sliderPosProportional, float rotaryStartAngle,
                                             float rotaryEndAngle, juce::Slider&)
 {
-    auto bounds = juce::Rectangle<float>((float) x, (float) y, (float) width, (float) height).reduced(6.0f);
-    const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f;
+    const auto bounds = juce::Rectangle<float>((float) x, (float) y, (float) width, (float) height);
     const auto centre = bounds.getCentre();
-
-    g.setColour(juce::Colours::black.withAlpha(0.35f));
-    g.fillEllipse(centre.x - radius + 2.0f, centre.y - radius + 3.0f, radius * 2.0f, radius * 2.0f);
-
-    juce::ColourGradient body(Ui::kBgTop.brighter(0.15f), centre.x, centre.y - radius,
-                               Ui::kBgBottom.darker(0.2f), centre.x, centre.y + radius, false);
-    g.setGradientFill(body);
-    g.fillEllipse(centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f);
-    g.setColour(Ui::kPanelEdge);
-    g.drawEllipse(centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 1.2f);
-
-    const float inner = radius * 0.78f;
-    g.setColour(Ui::kMeterBg);
-    g.fillEllipse(centre.x - inner, centre.y - inner, inner * 2.0f, inner * 2.0f);
-    g.setColour(Ui::kPanelEdge.withAlpha(0.7f));
-    g.drawEllipse(centre.x - inner, centre.y - inner, inner * 2.0f, inner * 2.0f, 1.0f);
-
+    const float drawSize = juce::jmin(bounds.getWidth(), bounds.getHeight());
+    const float visualRadius = drawSize * 0.5f * Ui::kKnobAssetFillRatio;
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
-    juce::Path arc;
-    arc.addCentredArc(centre.x, centre.y, radius * 0.9f, radius * 0.9f, 0.0f, rotaryStartAngle, angle, true);
-    g.setColour(Ui::kAmber);
-    g.strokePath(arc, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // 1. Sombra fija proyectada hacia abajo-derecha (luz superior izquierda).
+    const float shadowRadius = visualRadius * 1.18f;
+    const auto shadowCentre = centre.translated(visualRadius * 0.08f, visualRadius * 0.12f);
+    juce::ColourGradient shadow(juce::Colours::black.withAlpha(0.42f),
+                                shadowCentre.x, shadowCentre.y,
+                                juce::Colours::black.withAlpha(0.0f),
+                                shadowCentre.x + shadowRadius, shadowCentre.y,
+                                true);
+    shadow.addColour(0.68, juce::Colours::black.withAlpha(0.32f));
+    shadow.addColour(0.86, juce::Colours::black.withAlpha(0.10f));
+    g.setGradientFill(shadow);
+    g.fillEllipse(shadowCentre.x - shadowRadius, shadowCentre.y - shadowRadius,
+                  shadowRadius * 2.0f, shadowRadius * 2.0f);
+
+    // 2. Perilla frontal fotorrealista (sin raya) rotada alrededor de su centro exacto.
+    if (knobBaseImage.isValid())
+    {
+        const float imgW = (float) knobBaseImage.getWidth();
+        const float imgH = (float) knobBaseImage.getHeight();
+        const float sx = drawSize / imgW;
+        const float sy = drawSize / imgH;
+
+        auto xform = juce::AffineTransform::translation(-imgW * 0.5f, -imgH * 0.5f)
+                         .scaled(sx, sy)
+                         .rotated(angle)
+                         .translated(centre.x, centre.y);
+
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImageTransformed(knobBaseImage, xform, false);
+    }
+    else
+    {
+        g.setColour(juce::Colour(0xff181818u));
+        g.fillEllipse(centre.x - visualRadius, centre.y - visualRadius,
+                      visualRadius * 2.0f, visualRadius * 2.0f);
+    }
+
+    // 3. Raya blanca pintada por código sobre la baquelita.
+    const float lineInner = visualRadius * 0.18f;
+    const float lineOuter = visualRadius * 0.72f;
+    const float lineLength = lineOuter - lineInner;
+    const float lineWidth = juce::jmax(1.8f, visualRadius * 0.068f);
+
+    auto lineXform = juce::AffineTransform::rotation(angle).translated(centre.x, centre.y);
+
+    juce::Path groove;
+    groove.addRoundedRectangle(-lineWidth * 0.62f, -lineOuter - lineWidth * 0.12f,
+                               lineWidth * 1.24f, lineLength + lineWidth * 0.24f,
+                               lineWidth * 0.62f);
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.fillPath(groove, lineXform);
 
     juce::Path pointer;
-    const float pointerLength = inner * 0.72f;
-    pointer.addRoundedRectangle(-1.5f, -pointerLength, 3.0f, pointerLength * 0.55f, 1.5f);
-    g.setColour(Ui::kAmber);
-    g.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(centre.x, centre.y));
-    g.fillEllipse(centre.x - 4.0f, centre.y - 4.0f, 8.0f, 8.0f);
+    pointer.addRoundedRectangle(-lineWidth * 0.5f, -lineOuter, lineWidth, lineLength, lineWidth * 0.5f);
+    g.setColour(Ui::kPointer);
+    g.fillPath(pointer, lineXform);
 }
 
-void AutoLevelLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool,
-                                        int, int, int, int, juce::ComboBox&)
+// RackButton (LED redondo superior + botón biselado tipo hardware vintage)
+RackButton::RackButton(const juce::String& labelText) : juce::Button(labelText) {}
+
+void RackButton::setLit(bool shouldBeLit)
 {
-    auto bounds = juce::Rectangle<float>(0.0f, 0.0f, (float) width, (float) height);
-    g.setColour(Ui::kPanel);
-    g.fillRoundedRectangle(bounds, 4.0f);
-    g.setColour(Ui::kPanelEdge);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, 1.0f);
-
-    juce::Path arrow;
-    const float cx = (float) width - 14.0f;
-    const float cy = (float) height * 0.5f;
-    arrow.addTriangle(cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
-    g.setColour(Ui::kTextDim);
-    g.fillPath(arrow);
-}
-
-void AutoLevelLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool, bool)
-{
-    auto bounds = button.getLocalBounds().toFloat().reduced(2.0f);
-    const bool on = button.getToggleState();
-    g.setColour(on ? Ui::kAmber.withAlpha(0.15f) : Ui::kPanel);
-    g.fillRoundedRectangle(bounds, 4.0f);
-    g.setColour(on ? Ui::kAmber : Ui::kPanelEdge);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, 1.0f);
-
-    auto light = juce::Rectangle<float>(bounds.getX() + 8.0f, bounds.getCentreY() - 4.0f, 8.0f, 8.0f);
-    g.setColour(on ? Ui::kAmber : juce::Colour(0xff3a3a3au));
-    g.fillEllipse(light);
-
-    g.setColour(on ? Ui::kAmber : Ui::kText);
-    g.setFont(juce::FontOptions(Ui::kFontLabel, juce::Font::bold));
-    g.drawText(button.getButtonText(), bounds.withTrimmedLeft(20.0f).reduced(4.0f, 0.0f), juce::Justification::centredLeft);
-}
-
-// Header
-HeaderComponent::HeaderComponent(AutoLevelAudioProcessor& p) : processor(p)
-{
-    auto style = [](juce::TextButton& b)
+    if (lit != shouldBeLit)
     {
-        b.setColour(juce::TextButton::buttonColourId, Ui::kPanel);
-        b.setColour(juce::TextButton::textColourOffId, Ui::kText);
-    };
-    style(presetButton); style(abButton); style(undoButton);
-    addAndMakeVisible(presetButton);
-    addAndMakeVisible(abButton);
-    addAndMakeVisible(undoButton);
-    addAndMakeVisible(bypassButton);
-
-    versionLabel.setText("v" AUTOLEVEL_VERSION, juce::dontSendNotification);
-    versionLabel.setJustificationType(juce::Justification::centredRight);
-    versionLabel.setColour(juce::Label::textColourId, Ui::kTextDim);
-    versionLabel.setFont(juce::FontOptions(Ui::kFontSmall));
-    addAndMakeVisible(versionLabel);
-
-    bypassAttachment = std::make_unique<ButtonAttachment>(processor.getParameters(), AutoLevelAudioProcessor::bypassParamId, bypassButton);
-
-    presetButton.onClick = [this]
-    {
-        juce::PopupMenu menu;
-        menu.addItem(1, "Guardar estado (slot A)");
-        menu.addItem(2, "Guardar estado (slot B)");
-        menu.addSeparator();
-        menu.addItem(3, "Cargar slot A", snapshotA.isValid());
-        menu.addItem(4, "Cargar slot B", snapshotB.isValid());
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presetButton), [this](int r)
-        {
-            auto state = processor.getParameters().copyState();
-            if (r == 1) snapshotA = state.createCopy();
-            if (r == 2) snapshotB = state.createCopy();
-            if (r == 3 && snapshotA.isValid()) processor.getParameters().replaceState(snapshotA.createCopy());
-            if (r == 4 && snapshotB.isValid()) processor.getParameters().replaceState(snapshotB.createCopy());
-        });
-    };
-
-    abButton.onClick = [this]
-    {
-        auto current = processor.getParameters().copyState();
-        if (!isB) { snapshotA = current.createCopy(); if (snapshotB.isValid()) processor.getParameters().replaceState(snapshotB.createCopy()); isB = true; abButton.setButtonText("B"); }
-        else      { snapshotB = current.createCopy(); if (snapshotA.isValid()) processor.getParameters().replaceState(snapshotA.createCopy()); isB = false; abButton.setButtonText("A/B"); }
-    };
-
-    undoButton.onClick = [this] { if (auto* um = processor.getParameters().undoManager) um->undo(); };
+        lit = shouldBeLit;
+        repaint();
+    }
 }
 
-void HeaderComponent::paint(juce::Graphics& g)
+void RackButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
 {
-    auto r = getLocalBounds().toFloat();
-    g.setColour(juce::Colour(0xff202327u));
-    g.fillRoundedRectangle(r, 6.0f);
-    g.setColour(Ui::kPanelEdge.withAlpha(0.6f));
-    g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 1.0f);
-}
+    const auto bounds = getLocalBounds().toFloat();
+    const float h = bounds.getHeight();
+    const float ledAreaH = h * 0.40f;
+    const auto ledCentre = juce::Point<float>(bounds.getCentreX(), bounds.getY() + ledAreaH * 0.46f);
+    const float ledRadius = juce::jmin(bounds.getWidth(), h) * 0.085f;
 
-void HeaderComponent::resized()
-{
-    auto r = getLocalBounds().reduced(8, 6);
-    const int h = juce::jmax(Ui::kMinControlHeight, r.getHeight());
-    presetButton.setBounds(r.removeFromLeft(90).withHeight(h));
-    r.removeFromLeft(Ui::kGap);
-    abButton.setBounds(r.removeFromLeft(52).withHeight(h));
-    r.removeFromLeft(Ui::kGap);
-    undoButton.setBounds(r.removeFromLeft(90).withHeight(h));
-    bypassButton.setBounds(r.removeFromRight(100).withHeight(h));
-    r.removeFromRight(Ui::kGap);
-    versionLabel.setBounds(r.removeFromRight(60));
-}
-
-// Meter
-MeterComponent::MeterComponent(const juce::String& t, bool input) : title(t), isInput(input) {}
-
-void MeterComponent::setValues(float level, float peak, bool lufs, bool c)
-{
-    levelDb = level;
-    peakDb = peak;
-    isLufs = lufs;
-    clip = c;
-    if (peakDb > peakHoldDb) { peakHoldDb = peakDb; peakHoldTicks = 30; }
-    else if (peakHoldTicks > 0) --peakHoldTicks;
-    else peakHoldDb = juce::jmax(peakHoldDb - 1.0f, peakDb);
-}
-
-void MeterComponent::paint(juce::Graphics& g)
-{
-    auto area = getLocalBounds().toFloat().reduced(6.0f);
-    g.setColour(Ui::kPanel);
-    g.fillRoundedRectangle(area, 6.0f);
-    g.setColour(Ui::kPanelEdge.withAlpha(0.5f));
-    g.drawRoundedRectangle(area, 6.0f, 1.0f);
-
-    area = area.reduced(8.0f);
-    auto titleArea = area.removeFromTop(Ui::kLabelHeight);
-    auto valueArea = area.removeFromBottom(Ui::kLabelHeight + 4.0f);
-    auto clipArea = valueArea.removeFromTop(0.0f); // no
-    (void) clipArea;
-    auto meterArea = area.reduced(2.0f, 4.0f);
-
-    g.setColour(Ui::kTextDim);
-    g.setFont(juce::FontOptions(Ui::kFontLabel, juce::Font::bold));
-    g.drawText(title, titleArea, juce::Justification::centred);
-
-    // escala + barra
-    auto scaleArea = meterArea.removeFromLeft(Ui::kMeterScaleWidth);
-    auto bar = meterArea.reduced(4.0f, 0.0f);
-
-    g.setColour(Ui::kMeterBg);
-    g.fillRoundedRectangle(bar, 4.0f);
-    g.setColour(Ui::kPanelEdge.withAlpha(0.6f));
-    g.drawRoundedRectangle(bar, 4.0f, 1.0f);
-
-    auto dbToY = [&](float db)
+    // Halo cálido ámbar sobre la placa crema cuando está encendido.
+    if (lit)
     {
-        const float clamped = juce::jlimit(-60.0f, 6.0f, db);
-        return juce::jmap(clamped, -60.0f, 6.0f, bar.getBottom(), bar.getY());
-    };
-
-    // escala numérica
-    g.setColour(Ui::kTextDim);
-    g.setFont(juce::FontOptions(Ui::kFontSmall));
-    for (int db = -60; db <= 6; db += 6)
-    {
-        const float y = dbToY((float) db);
-        g.drawText(juce::String(db), scaleArea.withY(y - 6.0f).withHeight(12.0f), juce::Justification::centredRight);
-        g.drawHorizontalLine((int) y, bar.getX(), bar.getX() + 3.0f);
-        g.drawHorizontalLine((int) y, bar.getRight() - 3.0f, bar.getRight());
+        const float haloR = ledRadius * 3.1f;
+        juce::ColourGradient halo(Ui::kAmberGlow.withAlpha(0.55f), ledCentre.x, ledCentre.y,
+                                  Ui::kAmberGlow.withAlpha(0.0f), ledCentre.x + haloR, ledCentre.y, true);
+        g.setGradientFill(halo);
+        g.fillEllipse(ledCentre.x - haloR, ledCentre.y - haloR, haloR * 2.0f, haloR * 2.0f);
     }
 
-    // relleno
-    const float yLevel = dbToY(levelDb);
-    auto fill = juce::Rectangle<float>(bar.getX() + 2.0f, yLevel, bar.getWidth() - 4.0f, bar.getBottom() - yLevel - 2.0f);
-    if (fill.getHeight() > 0.0f)
+    // Bisel del LED.
+    g.setColour(juce::Colour(0xff23201bu));
+    g.fillEllipse(ledCentre.x - ledRadius * 1.3f, ledCentre.y - ledRadius * 1.3f,
+                  ledRadius * 2.6f, ledRadius * 2.6f);
+
+    if (lit)
     {
-        juce::ColourGradient fg(Ui::kRed, bar.getX(), bar.getY(), Ui::kGreen, bar.getX(), bar.getBottom(), false);
-        g.setGradientFill(fg);
-        g.fillRoundedRectangle(fill, 3.0f);
+        juce::ColourGradient bulb(juce::Colour(0xfffff2c6u), ledCentre.x - ledRadius * 0.25f, ledCentre.y - ledRadius * 0.25f,
+                                  juce::Colour(0xffd97b1au), ledCentre.x + ledRadius, ledCentre.y + ledRadius, true);
+        g.setGradientFill(bulb);
+    }
+    else
+    {
+        juce::ColourGradient bulb(juce::Colour(0xff6b5e4bu), ledCentre.x - ledRadius * 0.25f, ledCentre.y - ledRadius * 0.25f,
+                                  juce::Colour(0xff28231du), ledCentre.x + ledRadius, ledCentre.y + ledRadius, true);
+        g.setGradientFill(bulb);
+    }
+    g.fillEllipse(ledCentre.x - ledRadius, ledCentre.y - ledRadius, ledRadius * 2.0f, ledRadius * 2.0f);
+
+    // Botón físico rectangular biselado.
+    auto btnRect = bounds.withTrimmedTop(ledAreaH).reduced(2.0f, 1.0f);
+    if (down)
+        btnRect.translate(0.0f, 1.2f);
+
+    const float corner = juce::jmax(3.0f, btnRect.getHeight() * 0.14f);
+
+    // Sombra bajo el botón.
+    g.setColour(juce::Colours::black.withAlpha(0.32f));
+    g.fillRoundedRectangle(btnRect.translated(1.0f, 2.5f), corner);
+
+    // Glow exterior sutil cuando está iluminado.
+    if (lit)
+    {
+        g.setColour(Ui::kAmberGlow.withAlpha(0.28f));
+        g.fillRoundedRectangle(btnRect.expanded(2.5f), corner + 2.0f);
     }
 
-    // peak hold
-    if (peakHoldDb > -99.0f)
+    // Cuerpo del botón.
+    if (lit)
     {
-        const float yPeak = dbToY(peakHoldDb);
-        g.setColour(peakHoldDb > 0.0f ? Ui::kRed : Ui::kAmber);
-        g.fillRect(bar.getX() + 2.0f, yPeak - 1.0f, bar.getWidth() - 4.0f, 2.0f);
+        juce::ColourGradient fill(juce::Colour(0xffffe2a0u), btnRect.getCentreX(), btnRect.getY(),
+                                  juce::Colour(0xffd98a32u), btnRect.getCentreX(), btnRect.getBottom(), false);
+        g.setGradientFill(fill);
     }
-
-    // valor + clip
-    auto valRow = valueArea;
-    g.setFont(juce::FontOptions(Ui::kFontValue, juce::Font::bold));
-    g.setColour(Ui::kText);
-    juce::String valueText = (levelDb <= -99.0f) ? "-inf" : juce::String(levelDb, 1) + (isLufs ? " LUFS" : " dBFS");
-    g.drawText(valueText, valRow.removeFromTop(Ui::kLabelHeight + 2.0f), juce::Justification::centred);
-
-    g.setFont(juce::FontOptions(Ui::kFontSmall));
-    g.setColour(clip ? Ui::kRed : Ui::kTextDim);
-    juce::String peakText = "Pico " + ((peakDb <= -99.0f) ? juce::String("-inf") : juce::String(peakDb, 1) + " dBFS");
-    if (clip) peakText += "  CLIP";
-    g.drawText(peakText, valRow, juce::Justification::centred);
-}
-
-// Objetivo
-ObjetivoComponent::ObjetivoComponent(AutoLevelAudioProcessor& p) : processor(p)
-{
-    targetSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    targetSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    targetSlider.setRotaryParameters(juce::MathConstants<float>::pi * 1.2f,
-                                     juce::MathConstants<float>::pi * 2.8f, true);
-    addAndMakeVisible(targetSlider);
-
-    valueLabel.setJustificationType(juce::Justification::centred);
-    valueLabel.setColour(juce::Label::textColourId, Ui::kAmber);
-    valueLabel.setFont(juce::FontOptions(Ui::kFontBigValue, juce::Font::bold));
-    addAndMakeVisible(valueLabel);
-
-    unitLabel.setJustificationType(juce::Justification::centred);
-    unitLabel.setColour(juce::Label::textColourId, Ui::kTextDim);
-    unitLabel.setFont(juce::FontOptions(Ui::kFontLabel));
-    addAndMakeVisible(unitLabel);
-
-    targetAttachment = std::make_unique<SliderAttachment>(processor.getParameters(), AutoLevelAudioProcessor::targetParamId, targetSlider);
-}
-
-void ObjetivoComponent::refresh()
-{
-    const bool isLufs = ((int) processor.getParameters().getRawParameterValue(AutoLevelAudioProcessor::unitParamId)->load() == 0);
-    valueLabel.setText(juce::String((float) targetSlider.getValue(), 1), juce::dontSendNotification);
-    unitLabel.setText(isLufs ? "LUFS objetivo" : "dBFS objetivo", juce::dontSendNotification);
-}
-
-void ObjetivoComponent::paint(juce::Graphics& g)
-{
-    auto area = getLocalBounds().toFloat().reduced(6.0f);
-    g.setColour(Ui::kPanel);
-    g.fillRoundedRectangle(area, 6.0f);
-    g.setColour(Ui::kPanelEdge.withAlpha(0.5f));
-    g.drawRoundedRectangle(area, 6.0f, 1.0f);
-
-    auto title = area.reduced(8.0f).removeFromTop(Ui::kLabelHeight);
-    g.setColour(Ui::kTextDim);
-    g.setFont(juce::FontOptions(Ui::kFontLabel, juce::Font::bold));
-    g.drawText("OBJETIVO", title, juce::Justification::centred);
-}
-
-void ObjetivoComponent::resized()
-{
-    auto area = getLocalBounds().reduced(14);
-    area.removeFromTop(Ui::kLabelHeight + 6); // title
-    auto valueArea = area.removeFromBottom((int) Ui::kFontBigValue + (int) Ui::kLabelHeight + 10);
-    const int knobSize = juce::jmax(80, juce::jmin(area.getWidth(), area.getHeight()) - 8);
-    targetSlider.setBounds(area.withSizeKeepingCentre(knobSize, knobSize));
-
-    valueLabel.setBounds(valueArea.removeFromTop((int) Ui::kFontBigValue + 4));
-    unitLabel.setBounds(valueArea);
-}
-
-// Ganancia
-GananciaAplicadaComponent::GananciaAplicadaComponent(AutoLevelAudioProcessor& p) : processor(p) {}
-
-void GananciaAplicadaComponent::paint(juce::Graphics& g)
-{
-    auto area = getLocalBounds().toFloat().reduced(6.0f);
-    g.setColour(Ui::kPanel);
-    g.fillRoundedRectangle(area, 6.0f);
-    g.setColour(Ui::kPanelEdge.withAlpha(0.5f));
-    g.drawRoundedRectangle(area, 6.0f, 1.0f);
-
-    area = area.reduced(12.0f);
-    auto title = area.removeFromTop(Ui::kLabelHeight);
-    auto valueArea = area.removeFromBottom(Ui::kLabelHeight + 6.0f);
-    auto scaleBottom = area.removeFromBottom(16.0f);
-    auto bar = area.reduced(10.0f, 6.0f);
-
-    const float gainDb = processor.getAppliedGainDb();
-    const bool fixed = processor.isFixEnabled();
-
-    g.setColour(Ui::kTextDim);
-    g.setFont(juce::FontOptions(Ui::kFontLabel, juce::Font::bold));
-    g.drawText("GANANCIA APLICADA", title, juce::Justification::centred);
-
-    g.setColour(Ui::kMeterBg);
-    g.fillRoundedRectangle(bar, 4.0f);
-    g.setColour(Ui::kPanelEdge.withAlpha(0.6f));
-    g.drawRoundedRectangle(bar, 4.0f, 1.0f);
-
-    const float centreX = bar.getCentreX();
-    g.setColour(Ui::kText.withAlpha(0.5f));
-    g.drawVerticalLine((int) centreX, bar.getY(), bar.getBottom());
-
-    const float clamped = juce::jlimit(-24.0f, 24.0f, gainDb);
-    const float x = juce::jmap(clamped, -24.0f, 24.0f, bar.getX(), bar.getRight());
-    auto fill = juce::Rectangle<float>(juce::jmin(centreX, x), bar.getY() + 3.0f, std::fabs(x - centreX), bar.getHeight() - 6.0f);
-    g.setColour(fixed ? Ui::kAmber : juce::Colour(0xff7fb2d6u));
-    if (fill.getWidth() > 0.0f) g.fillRoundedRectangle(fill, 3.0f);
-
-    // escala
-    g.setColour(Ui::kTextDim);
-    g.setFont(juce::FontOptions(Ui::kFontSmall));
-    for (int db = -24; db <= 24; db += 6)
+    else
     {
-        const float tx = juce::jmap((float) db, -24.0f, 24.0f, bar.getX(), bar.getRight());
-        g.drawVerticalLine((int) tx, bar.getBottom(), bar.getBottom() + 3.0f);
-        g.drawText(juce::String(db), (int) tx - 12, (int) scaleBottom.getY(), 24, 14, juce::Justification::centredTop);
+        const auto topCol = highlighted ? juce::Colour(0xff4c4842u) : juce::Colour(0xff3e3a35u);
+        const auto botCol = highlighted ? juce::Colour(0xff272421u) : juce::Colour(0xff1e1c19u);
+        juce::ColourGradient fill(topCol, btnRect.getCentreX(), btnRect.getY(),
+                                  botCol, btnRect.getCentreX(), btnRect.getBottom(), false);
+        g.setGradientFill(fill);
     }
+    g.fillRoundedRectangle(btnRect, corner);
 
-    g.setFont(juce::FontOptions(Ui::kFontValue, juce::Font::bold));
-    g.setColour(Ui::kText);
-    juce::String text = (gainDb >= 0.0f ? "+" : "") + juce::String(gainDb, 2) + " dB";
-    if (fixed) text += "  [FIJADO]";
-    g.drawText(text, valueArea, juce::Justification::centred);
-}
+    // Bisel y borde.
+    g.setColour(lit ? juce::Colour(0xff6b3e12u) : juce::Colour(0xff12110fu));
+    g.drawRoundedRectangle(btnRect.reduced(0.5f), corner, 1.2f);
 
-// Controles
-ControlesComponent::ControlesComponent(AutoLevelAudioProcessor& p) : processor(p)
-{
-    auto setupLabel = [&](juce::Label& l, const juce::String& t)
-    {
-        l.setText(t, juce::dontSendNotification);
-        l.setJustificationType(juce::Justification::centredLeft);
-        l.setColour(juce::Label::textColourId, Ui::kTextDim);
-        l.setFont(juce::FontOptions(Ui::kFontLabel));
-        addAndMakeVisible(l);
-    };
+    g.setColour(juce::Colours::white.withAlpha(lit ? 0.45f : 0.16f));
+    g.drawHorizontalLine((int) (btnRect.getY() + 1.5f), btnRect.getX() + corner, btnRect.getRight() - corner);
 
-    setupLabel(unitLabel, "Unidad");
-    setupLabel(speedLabel, "Velocidad");
-    setupLabel(fixLabel, "Fijar");
-    setupLabel(lookaheadLabel, "Lookahead");
-
-    unitSelector.addItem("LUFS", 1);
-    unitSelector.addItem("RMS", 2);
-    addAndMakeVisible(unitSelector);
-
-    speedSelector.addItem("Lenta (5 s)", 1);
-    speedSelector.addItem("Media (3 s)", 2);
-    speedSelector.addItem("Rapida (1 s)", 3);
-    addAndMakeVisible(speedSelector);
-
-    addAndMakeVisible(fixButton);
-    addAndMakeVisible(lookaheadButton);
-
-    auto& params = processor.getParameters();
-    unitAttachment = std::make_unique<ComboAttachment>(params, AutoLevelAudioProcessor::unitParamId, unitSelector);
-    speedAttachment = std::make_unique<ComboAttachment>(params, AutoLevelAudioProcessor::speedParamId, speedSelector);
-    fixAttachment = std::make_unique<ButtonAttachment>(params, AutoLevelAudioProcessor::fixParamId, fixButton);
-    lookaheadAttachment = std::make_unique<ButtonAttachment>(params, AutoLevelAudioProcessor::lookaheadParamId, lookaheadButton);
-}
-
-void ControlesComponent::resized()
-{
-    auto r = getLocalBounds().reduced(10, 6);
-    const int gap = Ui::kGap;
-    const int labelH = Ui::kLabelHeight;
-    const int controlH = juce::jmax(Ui::kMinControlHeight, r.getHeight() - labelH - 4);
-
-    auto place = [&](juce::Rectangle<int> area, juce::Label& label, juce::Component& control)
-    {
-        label.setBounds(area.removeFromTop(labelH));
-        area.removeFromTop(4);
-        control.setBounds(area.withHeight(controlH));
-    };
-
-    auto unitArea = r.removeFromLeft(juce::jmax(120, r.getWidth() / 5));
-    place(unitArea, unitLabel, unitSelector);
-    r.removeFromLeft(gap);
-
-    auto speedArea = r.removeFromLeft(juce::jmax(160, r.getWidth() / 4));
-    place(speedArea, speedLabel, speedSelector);
-    r.removeFromLeft(gap);
-
-    auto fixArea = r.removeFromLeft(juce::jmax(120, r.getWidth() / 4));
-    place(fixArea, fixLabel, fixButton);
-    r.removeFromLeft(gap);
-
-    place(r, lookaheadLabel, lookaheadButton);
+    // Etiqueta condensada nítida.
+    g.setColour(lit ? juce::Colour(0xff1d1409u) : juce::Colour(0xfff0ebe0u));
+    g.setFont(juce::FontOptions(btnRect.getHeight() * 0.46f, juce::Font::bold));
+    g.drawText(getButtonText(), btnRect, juce::Justification::centred, false);
 }
 
 // Editor
 AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProcessor& p)
     : AudioProcessorEditor(&p),
-      audioProcessor(p),
-      header(p),
-      inputMeter("ENTRADA", true),
-      objetivo(p),
-      outputMeter("SALIDA", false),
-      ganancia(p),
-      controles(p)
+      audioProcessor(p)
 {
     setLookAndFeel(&lookAndFeel);
-    addAndMakeVisible(header);
-    addAndMakeVisible(inputMeter);
-    addAndMakeVisible(objetivo);
-    addAndMakeVisible(outputMeter);
-    addAndMakeVisible(ganancia);
-    addAndMakeVisible(controles);
+
+    faceplateImage = juce::ImageCache::getFromMemory(BinaryData::faceplate_png,
+                                                     BinaryData::faceplate_pngSize);
+
+    outputHistoryDb.fill(-44.0f);
+    inputHistoryDb.fill(-44.0f);
+
+    // 1. OBJETIVO (continua: -40 a -6 dB, default -15.0 dB).
+    targetSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    targetSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    targetSlider.setRotaryParameters(Ui::kTargetStartAngle, Ui::kTargetEndAngle, true);
+    targetSlider.setDoubleClickReturnValue(true, AutoGainConstants::kDefaultTargetDb);
+    targetSlider.onValueChange = [this] { repaint(); };
+    addAndMakeVisible(targetSlider);
+
+    // 2. LOOKAHEAD (2 posiciones fijas: OFF / 3 s).
+    lookaheadSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    lookaheadSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    lookaheadSlider.setRotaryParameters(Ui::kLookaheadStartAngle, Ui::kLookaheadEndAngle, true);
+    lookaheadSlider.setRange(0.0, 1.0, 1.0);
+    lookaheadSlider.setDoubleClickReturnValue(true, 0.0);
+    lookaheadSlider.onValueChange = [this] { repaint(); };
+    addAndMakeVisible(lookaheadSlider);
+
+    // 3. VELOCIDAD (3 posiciones fijas: 5 s / 3 s / 1 s).
+    speedSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    speedSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    speedSlider.setRotaryParameters(Ui::kSpeedStartAngle, Ui::kSpeedEndAngle, true);
+    speedSlider.setRange(0.0, 2.0, 1.0);
+    speedSlider.setDoubleClickReturnValue(true, 0.0);
+    speedSlider.onValueChange = [this] { repaint(); };
+    addAndMakeVisible(speedSlider);
+
+    // 4. Botones CONTROL: FIJAR, LUFS, RMS.
+    fixButton.setClickingTogglesState(true);
+    fixButton.onClick = [this] { fixButton.setLit(fixButton.getToggleState()); repaint(); };
+    addAndMakeVisible(fixButton);
+
+    auto& params = audioProcessor.getParameters();
+    lufsButton.onClick = [this]
+    {
+        if (auto* pUnit = audioProcessor.getParameters().getParameter(AutoLevelAudioProcessor::unitParamId))
+            pUnit->setValueNotifyingHost(0.0f);
+    };
+    rmsButton.onClick = [this]
+    {
+        if (auto* pUnit = audioProcessor.getParameters().getParameter(AutoLevelAudioProcessor::unitParamId))
+            pUnit->setValueNotifyingHost(1.0f);
+    };
+    addAndMakeVisible(lufsButton);
+    addAndMakeVisible(rmsButton);
+
+    targetAttachment    = std::make_unique<SliderAttachment>(params, AutoLevelAudioProcessor::targetParamId, targetSlider);
+    lookaheadAttachment = std::make_unique<SliderAttachment>(params, AutoLevelAudioProcessor::lookaheadParamId, lookaheadSlider);
+    speedAttachment     = std::make_unique<SliderAttachment>(params, AutoLevelAudioProcessor::speedParamId, speedSlider);
+    fixAttachment       = std::make_unique<ButtonAttachment>(params, AutoLevelAudioProcessor::fixParamId, fixButton);
+
+    if (auto* pUnit = params.getParameter(AutoLevelAudioProcessor::unitParamId))
+    {
+        unitAttachment = std::make_unique<juce::ParameterAttachment>(
+            *pUnit,
+            [this](float newValue)
+            {
+                const bool isLufs = (newValue < 0.5f);
+                lufsButton.setLit(isLufs);
+                rmsButton.setLit(!isLufs);
+                repaint();
+            });
+        unitAttachment->sendInitialUpdate();
+    }
+
+    fixButton.setLit(fixButton.getToggleState());
+    displayedGainDb = audioProcessor.getAppliedGainDb();
+
+    if (auto* constrainer = getConstrainer())
+        constrainer->setFixedAspectRatio((double) Ui::kDesignWidth / (double) Ui::kDesignHeight);
 
     setResizable(true, true);
-    setResizeLimits(820, 520, 1600, 1000);
-    setSize(980, 620);
-    startTimerHz(15);
+    setResizeLimits(800, 450, 1600, 900);
+    setSize(1120, 630);
+    startTimerHz(20);
 }
 
 AutoLevelAudioProcessorEditor::~AutoLevelAudioProcessorEditor()
@@ -456,57 +293,490 @@ AutoLevelAudioProcessorEditor::~AutoLevelAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
-void AutoLevelAudioProcessorEditor::paint(juce::Graphics& g)
+void AutoLevelAudioProcessorEditor::stepMetersAndRefresh()
 {
-    auto bounds = getLocalBounds().toFloat();
-    juce::ColourGradient grad(Ui::kBgTop, 0.0f, 0.0f, Ui::kBgBottom, 0.0f, bounds.getHeight(), false);
-    g.setGradientFill(grad);
-    g.fillAll();
+    // Sincronizar LED de FIJAR (útil cuando cambia por automatización del host).
+    fixButton.setLit(audioProcessor.isFixEnabled());
 
-    g.setColour(juce::Colours::white.withAlpha(0.015f));
-    for (float y = 0.0f; y < bounds.getHeight(); y += 4.0f)
-        g.drawHorizontalLine((int) y, 0.0f, bounds.getWidth());
-}
+    const bool isLufs = ((int) audioProcessor.getParameters().getRawParameterValue(AutoLevelAudioProcessor::unitParamId)->load() == 0);
+    lufsButton.setLit(isLufs);
+    rmsButton.setLit(!isLufs);
 
-void AutoLevelAudioProcessorEditor::resized()
-{
-    auto area = getLocalBounds().reduced(Ui::kPadding);
+    // Balística suave del vúmetro de ganancia.
+    const float rawGainDb = juce::jlimit(-AutoGainConstants::kMaxGainDb,
+                                         AutoGainConstants::kMaxGainDb,
+                                         audioProcessor.getAppliedGainDb());
+    displayedGainDb += (rawGainDb - displayedGainDb) * 0.28f;
 
-    header.setBounds(area.removeFromTop(Ui::kTopBarHeight));
-    area.removeFromTop(Ui::kGap);
+    // Guardar lectura en el historial del analizador.
+    const float outDb = isLufs ? audioProcessor.getOutputLufs() : audioProcessor.getOutputRms();
+    const float inDb  = isLufs ? audioProcessor.getInputLufs()  : audioProcessor.getInputRms();
+    outputHistoryDb[(size_t) historyWriteIndex] = juce::jlimit(-44.0f, 2.0f, outDb);
+    inputHistoryDb[(size_t) historyWriteIndex]  = juce::jlimit(-44.0f, 2.0f, inDb);
+    historyWriteIndex = (historyWriteIndex + 1) % kHistorySize;
+    if (historyWriteIndex == 0)
+        historyFilled = true;
 
-    auto bottom = area.removeFromBottom(Ui::kControlsRowHeight);
-    controles.setBounds(bottom);
-    area.removeFromBottom(Ui::kGap);
-
-    auto gainArea = area.removeFromBottom(Ui::kGainBarHeight);
-    ganancia.setBounds(gainArea);
-    area.removeFromBottom(Ui::kGap);
-
-    auto main = area;
-    const int meterWidth = juce::jmax(180, main.getWidth() / 4);
-    inputMeter.setBounds(main.removeFromLeft(meterWidth));
-    main.removeFromLeft(Ui::kGap);
-    outputMeter.setBounds(main.removeFromRight(meterWidth));
-    main.removeFromRight(Ui::kGap);
-    objetivo.setBounds(main);
+    repaint();
 }
 
 void AutoLevelAudioProcessorEditor::timerCallback()
 {
-    const bool isLufs = ((int) audioProcessor.getParameters().getRawParameterValue(AutoLevelAudioProcessor::unitParamId)->load() == 0);
-    const float inLevel = isLufs ? audioProcessor.getInputLufs() : audioProcessor.getInputRms();
-    const float outLevel = isLufs ? audioProcessor.getOutputLufs() : audioProcessor.getOutputRms();
-    const float inPeak = audioProcessor.getInputPeakDbfs();
-    const float outPeak = audioProcessor.getOutputPeakDbfs();
+    stepMetersAndRefresh();
+}
 
-    inputMeter.setValues(inLevel, inPeak, isLufs, inPeak > 0.0f);
-    outputMeter.setValues(outLevel, outPeak, isLufs, outPeak > 0.0f);
-    objetivo.refresh();
+void AutoLevelAudioProcessorEditor::drawVersionText(juce::Graphics& g, float scale) const
+{
+    g.setColour(Ui::kInk);
+    g.setFont(juce::FontOptions(17.5f * scale, juce::Font::bold));
+    g.drawText("v" AUTOLEVEL_VERSION,
+               juce::Rectangle<float>(1092.0f * scale, 88.0f * scale, 88.0f * scale, 26.0f * scale),
+               juce::Justification::centred, false);
+}
 
-    inputMeter.repaint();
-    outputMeter.repaint();
-    objetivo.repaint();
-    ganancia.repaint();
-    controles.repaint();
+void AutoLevelAudioProcessorEditor::drawTargetScale(juce::Graphics& g, float scale) const
+{
+    const juce::Point<float> centre { Ui::kTargetKnobCx * scale, Ui::kTargetKnobCy * scale };
+    const float minDb = AutoGainConstants::kMinTargetDb;
+    const float maxDb = AutoGainConstants::kMaxTargetDb;
+
+    const float rTickInner = 86.0f * scale;
+    const float rMinorOuter = 94.0f * scale;
+    const float rMajorOuter = 102.0f * scale;
+    const float rLabel = 121.0f * scale;
+
+    for (int db = (int) minDb; db <= (int) maxDb; ++db)
+    {
+        const bool isMajor = (db == -40 || db == -35 || db == -30 || db == -25
+                              || db == -20 || db == -15 || db == -10 || db == -6);
+        const bool isCentreMark = (db == -23);
+
+        const float angle = valueToAngle((float) db, minDb, maxDb,
+                                         Ui::kTargetStartAngle, Ui::kTargetEndAngle);
+        const auto p0 = polarPoint(centre, rTickInner, angle);
+        const float outer = isMajor ? rMajorOuter : (isCentreMark ? (rMinorOuter + 4.0f * scale) : rMinorOuter);
+        const auto p1 = polarPoint(centre, outer, angle);
+
+        g.setColour(isMajor ? Ui::kInk : Ui::kInk.withAlpha(isCentreMark ? 0.85f : 0.45f));
+        g.drawLine(p0.x, p0.y, p1.x, p1.y, (isMajor ? 2.1f : 1.1f) * scale);
+    }
+
+    const int majorValues[] = { -40, -35, -30, -25, -20, -15, -10, -6 };
+    g.setFont(juce::FontOptions(18.0f * scale, juce::Font::bold));
+    g.setColour(Ui::kInk);
+
+    for (int db : majorValues)
+    {
+        const float angle = valueToAngle((float) db, minDb, maxDb,
+                                         Ui::kTargetStartAngle, Ui::kTargetEndAngle);
+        const auto pt = polarPoint(centre, rLabel, angle);
+        const float boxW = 46.0f * scale;
+        const float boxH = 22.0f * scale;
+        g.drawText(juce::String(db),
+                   juce::Rectangle<float>(pt.x - boxW * 0.5f, pt.y - boxH * 0.5f, boxW, boxH),
+                   juce::Justification::centred, false);
+    }
+
+    g.setFont(juce::FontOptions(20.0f * scale, juce::Font::bold));
+    g.drawText("OBJETIVO",
+               juce::Rectangle<float>((Ui::kTargetKnobCx - 90.0f) * scale,
+                                      382.0f * scale,
+                                      180.0f * scale,
+                                      26.0f * scale),
+               juce::Justification::centred, false);
+
+    g.setFont(juce::FontOptions(14.5f * scale, juce::Font::bold));
+    g.setColour(Ui::kInkDim);
+    g.drawText(juce::String((float) targetSlider.getValue(), 1) + " dB",
+               juce::Rectangle<float>((Ui::kTargetKnobCx - 60.0f) * scale,
+                                      407.0f * scale,
+                                      120.0f * scale,
+                                      20.0f * scale),
+               juce::Justification::centred, false);
+}
+
+void AutoLevelAudioProcessorEditor::drawLookaheadScale(juce::Graphics& g, float scale) const
+{
+    const juce::Point<float> centre { Ui::kLookaheadKnobCx * scale, Ui::kLookaheadKnobCy * scale };
+    const float rTickInner = 51.0f * scale;
+    const float rTickOuter = 61.0f * scale;
+    const float rLabel = 77.0f * scale;
+
+    struct Opt { float angle; const char* text; };
+    const Opt opts[] = {
+        { Ui::kLookaheadStartAngle, "OFF" },
+        { Ui::kLookaheadEndAngle,   "3 s" }
+    };
+
+    g.setFont(juce::FontOptions(15.5f * scale, juce::Font::bold));
+    g.setColour(Ui::kInk);
+
+    for (const auto& opt : opts)
+    {
+        const auto p0 = polarPoint(centre, rTickInner, opt.angle);
+        const auto p1 = polarPoint(centre, rTickOuter, opt.angle);
+        g.drawLine(p0.x, p0.y, p1.x, p1.y, 2.0f * scale);
+
+        const auto pt = polarPoint(centre, rLabel, opt.angle);
+        g.drawText(opt.text,
+                   juce::Rectangle<float>(pt.x - 24.0f * scale, pt.y - 10.0f * scale,
+                                          48.0f * scale, 20.0f * scale),
+                   juce::Justification::centred, false);
+    }
+
+    g.setFont(juce::FontOptions(17.5f * scale, juce::Font::bold));
+    g.drawText("LOOKAHEAD",
+               juce::Rectangle<float>((Ui::kLookaheadKnobCx - 70.0f) * scale,
+                                      300.0f * scale,
+                                      140.0f * scale,
+                                      22.0f * scale),
+               juce::Justification::centred, false);
+}
+
+void AutoLevelAudioProcessorEditor::drawSpeedScale(juce::Graphics& g, float scale) const
+{
+    const juce::Point<float> centre { Ui::kSpeedKnobCx * scale, Ui::kSpeedKnobCy * scale };
+    const float rTickInner = 51.0f * scale;
+    const float rTickOuter = 61.0f * scale;
+    const float rLabel = 76.0f * scale;
+
+    struct Opt { float angle; const char* text; };
+    const Opt opts[] = {
+        { Ui::kSpeedStartAngle, "5 s" },
+        { 0.0f,                 "3 s" },
+        { Ui::kSpeedEndAngle,   "1 s" }
+    };
+
+    g.setFont(juce::FontOptions(15.5f * scale, juce::Font::bold));
+    g.setColour(Ui::kInk);
+
+    for (const auto& opt : opts)
+    {
+        const auto p0 = polarPoint(centre, rTickInner, opt.angle);
+        const auto p1 = polarPoint(centre, rTickOuter, opt.angle);
+        g.drawLine(p0.x, p0.y, p1.x, p1.y, 2.0f * scale);
+
+        const auto pt = polarPoint(centre, rLabel, opt.angle);
+        g.drawText(opt.text,
+                   juce::Rectangle<float>(pt.x - 22.0f * scale, pt.y - 10.0f * scale,
+                                          44.0f * scale, 20.0f * scale),
+                   juce::Justification::centred, false);
+    }
+
+    g.setFont(juce::FontOptions(17.5f * scale, juce::Font::bold));
+    g.drawText("VELOCIDAD",
+               juce::Rectangle<float>((Ui::kSpeedKnobCx - 70.0f) * scale,
+                                      300.0f * scale,
+                                      140.0f * scale,
+                                      22.0f * scale),
+               juce::Justification::centred, false);
+}
+
+void AutoLevelAudioProcessorEditor::drawControlBracket(juce::Graphics& g, float scale) const
+{
+    const float leftX = 468.0f * scale;
+    const float rightX = 728.0f * scale;
+    const float topY = 344.0f * scale;
+    const float dropY = 353.0f * scale;
+    const float midX = (leftX + rightX) * 0.5f;
+    const float gapHalf = 48.0f * scale;
+
+    g.setColour(Ui::kInk);
+    g.drawLine(leftX, dropY, leftX, topY, 1.5f * scale);
+    g.drawLine(leftX, topY, midX - gapHalf, topY, 1.5f * scale);
+    g.drawLine(midX + gapHalf, topY, rightX, topY, 1.5f * scale);
+    g.drawLine(rightX, topY, rightX, dropY, 1.5f * scale);
+
+    g.setFont(juce::FontOptions(15.0f * scale, juce::Font::bold));
+    g.drawText("CONTROL",
+               juce::Rectangle<float>(midX - gapHalf, topY - 10.0f * scale, gapHalf * 2.0f, 20.0f * scale),
+               juce::Justification::centred, false);
+}
+
+void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) const
+{
+    const auto dial = juce::Rectangle<float>(Ui::kVuDialX * scale, Ui::kVuDialY * scale,
+                                             Ui::kVuDialW * scale, Ui::kVuDialH * scale);
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(dial.toNearestInt());
+
+        const auto pivot = juce::Point<float>(dial.getCentreX(), dial.getBottom() + 42.0f * scale);
+        const float rArcOuter = 122.0f * scale;
+        const float rArcInner = 115.0f * scale;
+        const float rTickOuter = 128.0f * scale;
+        const float rLabel = 143.0f * scale;
+
+        const float minDb = -AutoGainConstants::kMaxGainDb; // -24
+        const float maxDb =  AutoGainConstants::kMaxGainDb; // +24
+        const float startA = -0.80f; // -45.8°
+        const float endA   =  0.80f; // +45.8°
+
+        // Arco base (-24 a +12 dB en negro, +12 a +24 dB en rojo).
+        const float splitA = valueToAngle(12.0f, minDb, maxDb, startA, endA);
+
+        juce::Path blackArc;
+        blackArc.addCentredArc(pivot.x, pivot.y, rArcOuter, rArcOuter, 0.0f, startA, splitA, true);
+        g.setColour(Ui::kInk);
+        g.strokePath(blackArc, juce::PathStrokeType(1.7f * scale));
+
+        juce::Path innerArc;
+        innerArc.addCentredArc(pivot.x, pivot.y, rArcInner, rArcInner, 0.0f, startA, splitA, true);
+        g.strokePath(innerArc, juce::PathStrokeType(1.0f * scale));
+
+        juce::Path redArc;
+        redArc.addCentredArc(pivot.x, pivot.y, (rArcOuter + rArcInner) * 0.5f, (rArcOuter + rArcInner) * 0.5f,
+                             0.0f, splitA, endA, true);
+        g.setColour(Ui::kVuRed);
+        g.strokePath(redArc, juce::PathStrokeType(5.0f * scale));
+
+        // Marcas cada 2 dB y etiquetas cada 6 dB (-24..+24).
+        g.setFont(juce::FontOptions(13.0f * scale, juce::Font::bold));
+        for (int db = -24; db <= 24; db += 2)
+        {
+            const bool isMajor = (db % 6 == 0);
+            const float a = valueToAngle((float) db, minDb, maxDb, startA, endA);
+            const auto p0 = polarPoint(pivot, rArcInner, a);
+            const auto p1 = polarPoint(pivot, isMajor ? rTickOuter : rArcOuter, a);
+            g.setColour(db > 12 ? Ui::kVuRed : Ui::kInk);
+            g.drawLine(p0.x, p0.y, p1.x, p1.y, (isMajor ? 1.8f : 1.0f) * scale);
+
+            if (isMajor)
+            {
+                const auto pt = polarPoint(pivot, rLabel, a);
+                const juce::String text = (db > 0 ? "+" : "") + juce::String(db);
+                g.drawText(text,
+                           juce::Rectangle<float>(pt.x - 18.0f * scale, pt.y - 8.0f * scale,
+                                                  36.0f * scale, 16.0f * scale),
+                           juce::Justification::centred, false);
+            }
+        }
+
+        // Unidad en el centro del dial.
+        g.setColour(Ui::kInk);
+        g.setFont(juce::FontOptions(20.0f * scale, juce::Font::bold));
+        g.drawText("dB",
+                   juce::Rectangle<float>(dial.getCentreX() - 28.0f * scale,
+                                          dial.getBottom() - 48.0f * scale,
+                                          56.0f * scale, 24.0f * scale),
+                   juce::Justification::centred, false);
+
+        // Aguja en vivo con sombra proyectada sobre el fondo iluminado.
+        const float needleAngle = valueToAngle(displayedGainDb, minDb, maxDb, startA, endA);
+        const float needleLen = 132.0f * scale;
+        const auto tip = polarPoint(pivot, needleLen, needleAngle);
+
+        // Sombra suave.
+        g.setColour(juce::Colours::black.withAlpha(0.28f));
+        g.drawLine(pivot.x + 2.5f * scale, pivot.y + 3.0f * scale,
+                   tip.x + 2.5f * scale, tip.y + 3.0f * scale, 3.0f * scale);
+
+        // Aguja principal afilada.
+        juce::Path needle;
+        const auto perp = juce::Point<float>(std::cos(needleAngle), std::sin(needleAngle));
+        needle.startNewSubPath(pivot + perp * (1.8f * scale));
+        needle.lineTo(tip + perp * (0.55f * scale));
+        needle.lineTo(tip - perp * (0.55f * scale));
+        needle.lineTo(pivot - perp * (1.8f * scale));
+        needle.closeSubPath();
+        g.setColour(Ui::kInk);
+        g.fillPath(needle);
+
+        // Viñeta interior sutil del cristal.
+        g.setColour(juce::Colours::black.withAlpha(0.18f));
+        g.drawRect(dial, 2.0f * scale);
+    }
+
+    // Etiqueta serigrafiada debajo del bisel del vúmetro.
+    g.setColour(Ui::kInk);
+    g.setFont(juce::FontOptions(19.0f * scale, juce::Font::bold));
+    g.drawText("GANANCIA",
+               juce::Rectangle<float>(Ui::kVuDialX * scale, 408.0f * scale,
+                                      Ui::kVuDialW * scale, 24.0f * scale),
+               juce::Justification::centred, false);
+}
+
+void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale) const
+{
+    const auto glass = juce::Rectangle<float>(Ui::kAnalyzerX * scale, Ui::kAnalyzerY * scale,
+                                              Ui::kAnalyzerW * scale, Ui::kAnalyzerH * scale);
+    const auto plot = glass.reduced(44.0f * scale, 20.0f * scale).withTrimmedLeft(8.0f * scale);
+
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(glass.toNearestInt());
+
+        // Cuadrícula horizontal cálida y escala real en dB.
+        const int gridDbs[] = { -40, -30, -20, -15, -6, 0 };
+        g.setFont(juce::FontOptions(12.5f * scale, juce::Font::plain));
+        for (int db : gridDbs)
+        {
+            const float y = dbToAnalyzerY((float) db, plot);
+            g.setColour(Ui::kGridLine.withAlpha(db == -15 ? 0.45f : 0.30f));
+            g.drawHorizontalLine((int) y, plot.getX(), plot.getRight());
+
+            g.setColour(Ui::kCreamTrace.withAlpha(0.65f));
+            const juce::String lbl = (db == 0) ? "0 dB" : juce::String(db);
+            g.drawText(lbl,
+                       juce::Rectangle<float>(glass.getX() + 6.0f * scale, y - 8.0f * scale,
+                                              42.0f * scale, 16.0f * scale),
+                       juce::Justification::centredRight, false);
+        }
+
+        // Guías verticales sutiles.
+        for (int i = 0; i <= 10; ++i)
+        {
+            const float x = plot.getX() + (plot.getWidth() * (float) i) / 10.0f;
+            g.setColour(Ui::kGridLine.withAlpha(0.20f));
+            g.drawVerticalLine((int) x, plot.getY(), plot.getBottom());
+        }
+
+        // Línea punteada del OBJETIVO real.
+        const bool isLufs = ((int) audioProcessor.getParameters().getRawParameterValue(AutoLevelAudioProcessor::unitParamId)->load() == 0);
+        const float targetDb = (float) targetSlider.getValue();
+        const float targetY = dbToAnalyzerY(targetDb, plot);
+
+        juce::Path targetLine;
+        targetLine.startNewSubPath(plot.getX(), targetY);
+        targetLine.lineTo(plot.getRight(), targetY);
+        juce::Path dashed;
+        const float dashes[] = { 6.0f * scale, 5.0f * scale };
+        juce::PathStrokeType(1.4f * scale).createDashedStroke(dashed, targetLine, dashes, 2);
+        g.setColour(Ui::kCreamTrace.withAlpha(0.78f));
+        g.fillPath(dashed);
+
+        g.setFont(juce::FontOptions(12.5f * scale, juce::Font::bold));
+        g.drawText(juce::String(targetDb, 1) + (isLufs ? " LUFS" : " dBFS"),
+                   juce::Rectangle<float>(plot.getX() + 6.0f * scale, targetY - 19.0f * scale,
+                                          96.0f * scale, 17.0f * scale),
+                   juce::Justification::centredLeft, false);
+
+        // Curvas reales de historial (entrada en crema fina, salida en ámbar fósforo con relleno).
+        const int count = historyFilled ? kHistorySize : historyWriteIndex;
+        if (count >= 2)
+        {
+            const int startIdx = historyFilled ? historyWriteIndex : 0;
+            juce::Path inPath, outPath, fillPath;
+
+            for (int i = 0; i < count; ++i)
+            {
+                const int idx = (startIdx + i) % kHistorySize;
+                const float x = plot.getX() + (plot.getWidth() * (float) i) / (float) (kHistorySize - 1);
+                const float yIn  = dbToAnalyzerY(inputHistoryDb[(size_t) idx], plot);
+                const float yOut = dbToAnalyzerY(outputHistoryDb[(size_t) idx], plot);
+
+                if (i == 0)
+                {
+                    inPath.startNewSubPath(x, yIn);
+                    outPath.startNewSubPath(x, yOut);
+                    fillPath.startNewSubPath(x, plot.getBottom());
+                    fillPath.lineTo(x, yOut);
+                }
+                else
+                {
+                    inPath.lineTo(x, yIn);
+                    outPath.lineTo(x, yOut);
+                    fillPath.lineTo(x, yOut);
+                }
+
+                if (i == count - 1)
+                    fillPath.lineTo(x, plot.getBottom());
+            }
+            fillPath.closeSubPath();
+
+            // Relleno cálido traslúcido bajo la curva de salida.
+            juce::ColourGradient areaFill(Ui::kAmberTrace.withAlpha(0.28f), plot.getCentreX(), plot.getY(),
+                                          Ui::kAmberTrace.withAlpha(0.02f), plot.getCentreX(), plot.getBottom(), false);
+            g.setGradientFill(areaFill);
+            g.fillPath(fillPath);
+
+            // Trazo de entrada (crema fino).
+            g.setColour(Ui::kCreamTrace.withAlpha(0.55f));
+            g.strokePath(inPath, juce::PathStrokeType(1.4f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+            // Halo + trazo principal de salida (fósforo ámbar).
+            g.setColour(Ui::kAmberTrace.withAlpha(0.26f));
+            g.strokePath(outPath, juce::PathStrokeType(5.0f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour(Ui::kAmberTrace);
+            g.strokePath(outPath, juce::PathStrokeType(2.2f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+
+        // Lectura superior derecha (coherente con vúmetro y unidad activa).
+        const float outLevel = isLufs ? audioProcessor.getOutputLufs() : audioProcessor.getOutputRms();
+        const float gainDb = audioProcessor.getAppliedGainDb();
+        const juce::String outText = (outLevel <= -99.0f)
+            ? juce::String("-inf")
+            : juce::String(outLevel, 1) + (isLufs ? " LUFS" : " dBFS");
+        const juce::String gainText = (gainDb >= 0.0f ? "+" : "") + juce::String(gainDb, 1) + " dB";
+        juce::String readout = outText + "  |  " + gainText;
+        if (audioProcessor.isFixEnabled())
+            readout += "  [FIJADO]";
+
+        g.setColour(Ui::kCreamTrace.withAlpha(0.92f));
+        g.setFont(juce::FontOptions(15.5f * scale, juce::Font::bold));
+        g.drawText(readout,
+                   juce::Rectangle<float>(plot.getRight() - 280.0f * scale, glass.getY() + 6.0f * scale,
+                                          274.0f * scale, 22.0f * scale),
+                   juce::Justification::centredRight, false);
+
+        // Brillo diagonal muy sutil de cristal ahumado.
+        juce::Path sheen;
+        sheen.startNewSubPath(glass.getX() + glass.getWidth() * 0.14f, glass.getY());
+        sheen.lineTo(glass.getX() + glass.getWidth() * 0.30f, glass.getY());
+        sheen.lineTo(glass.getX() + glass.getWidth() * 0.12f, glass.getBottom());
+        sheen.lineTo(glass.getX() + glass.getWidth() * 0.02f, glass.getBottom());
+        sheen.closeSubPath();
+        juce::ColourGradient sheenGrad(juce::Colours::white.withAlpha(0.06f), glass.getX(), glass.getY(),
+                                       juce::Colours::white.withAlpha(0.0f), glass.getX(), glass.getBottom(), false);
+        g.setGradientFill(sheenGrad);
+        g.fillPath(sheen);
+    }
+}
+
+void AutoLevelAudioProcessorEditor::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(0xff141414u));
+
+    if (faceplateImage.isValid())
+    {
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(faceplateImage, getLocalBounds().toFloat(),
+                    juce::RectanglePlacement::stretchToFit);
+    }
+
+    const float scale = (float) getWidth() / Ui::kDesignWidth;
+    drawVersionText(g, scale);
+    drawTargetScale(g, scale);
+    drawLookaheadScale(g, scale);
+    drawSpeedScale(g, scale);
+    drawControlBracket(g, scale);
+    drawVuMeter(g, scale);
+    drawAnalyzer(g, scale);
+}
+
+void AutoLevelAudioProcessorEditor::paintOverChildren(juce::Graphics&) {}
+
+void AutoLevelAudioProcessorEditor::resized()
+{
+    const float scale = (float) getWidth() / Ui::kDesignWidth;
+
+    auto placeKnob = [&](juce::Slider& s, float cx, float cy, float visualRadius)
+    {
+        const float drawSize = (visualRadius * 2.0f / Ui::kKnobAssetFillRatio) * scale;
+        s.setBounds(juce::Rectangle<float>(cx * scale - drawSize * 0.5f,
+                                           cy * scale - drawSize * 0.5f,
+                                           drawSize,
+                                           drawSize).toNearestInt());
+    };
+
+    placeKnob(targetSlider,    Ui::kTargetKnobCx,    Ui::kTargetKnobCy,    Ui::kTargetKnobRadius);
+    placeKnob(lookaheadSlider, Ui::kLookaheadKnobCx, Ui::kLookaheadKnobCy, Ui::kSmallKnobRadius);
+    placeKnob(speedSlider,     Ui::kSpeedKnobCx,     Ui::kSpeedKnobCy,     Ui::kSmallKnobRadius);
+
+    const float btnW = 78.0f * scale;
+    const float btnH = 60.0f * scale;
+    const float btnY = 352.0f * scale;
+    fixButton.setBounds (juce::Rectangle<float>(468.0f * scale, btnY, btnW, btnH).toNearestInt());
+    lufsButton.setBounds(juce::Rectangle<float>(559.0f * scale, btnY, btnW, btnH).toNearestInt());
+    rmsButton.setBounds (juce::Rectangle<float>(650.0f * scale, btnY, btnW, btnH).toNearestInt());
 }
