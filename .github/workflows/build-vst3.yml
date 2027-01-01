@@ -44,6 +44,24 @@ jobs:
       - name: Build (Release)
         run: cmake --build build --config Release --target AutoLevel_VST3
 
+      - name: Build UI preview
+        run: cmake --build build --config Release --target AutoLevelPreview
+
+      - name: Generate UI screenshots
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build -Recurse -File -Filter "AutoLevelPreview.exe" | Select-Object -First 1
+          if (-not $exe) { throw "No se encontró AutoLevelPreview.exe" }
+          New-Item -ItemType Directory -Force -Path preview | Out-Null
+          & $exe.FullName (Resolve-Path preview).Path
+          Get-ChildItem preview
+
+      - name: Upload UI screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoLevel-UI-Screenshots
+          path: preview/*.png
+
       - name: Package VST3 (zip)
         shell: pwsh
         run: |
