@@ -68,7 +68,7 @@ public:
                                  : (input.hasShortTerm ? input.shortTermDb : -100.0f);
         const bool belowGate = (gateLevel <= config.silenceGateDb) || gateLevel <= -99.0f;
 
-        // Gate: silencio/transporte detenido. Congela ganancia y no contaminar mediciÃ³n.
+        // Gate: silencio/transporte detenido. Congela ganancia y no contaminar medición.
         if (!input.transportRunning || !input.blockSignalPresent || belowGate)
         {
             out.gateHold = true;
@@ -83,7 +83,7 @@ public:
             return out;
         }
 
-        // Sin mediciÃ³n vÃ¡lida: no hay base para decidir.
+        // Sin medición válida: no hay base para decidir.
         if (!input.hasMomentary && !input.hasShortTerm)
         {
             out.desiredGainDb = lastGainDb;
@@ -93,7 +93,7 @@ public:
         const float decisionLevel = input.hasMomentary ? input.momentaryDb : input.shortTermDb;
         const float predictedOutputDb = decisionLevel + input.currentGainDb;
 
-        // ExcepciÃ³n: salida prevista supera objetivo por mÃ¡s del margen => bajar de inmediato.
+        // Excepción: salida prevista supera objetivo por más del margen => bajar de inmediato.
         if (predictedOutputDb > input.targetDb + config.overshootSafetyLu)
         {
             const float fastLevel = input.hasMomentary ? input.momentaryDb : decisionLevel;
@@ -136,25 +136,35 @@ public:
             return out;
         }
 
-        // Cambio pequeÃ±o/normal: usar short-term y velocidad elegida.
+        // Cambio pequeño/normal: usar short-term y la velocidad elegida.
         if (input.hasShortTerm)
         {
             lastGainDb = clampGain(input.targetDb - input.shortTermDb);
-            referenceInputDb = input.shortTermDb;
-            hasReference = true;
+
+            // Si hay cambio grande pendiente (no sostenido aún), no actualizar referencia
+            // para poder medir el sostenido.
+            const float deltaLu = hasReference ? std::abs(input.shortTermDb - referenceInputDb) : 0.0f;
+            const bool pendingBigChange = hasReference && deltaLu > config.bigChangeThresholdLu;
+            if (!pendingBigChange)
+            {
+                referenceInputDb = input.shortTermDb;
+                hasReference = true;
+                bigChangeAccumSeconds = 0.0f;
+            }
+
             out.desiredGainDb = lastGainDb;
             out.referenceInputDb = referenceInputDb;
             return out;
         }
 
-        // Solo momentary disponible (sin 3 s todavÃ­a): permitir atenuar, no subir.
+        // Solo momentary disponible (sin 3 s todavía): permitir atenuar, no subir.
         if (input.hasMomentary)
         {
             const float momentaryDesired = clampGain(input.targetDb - input.momentaryDb);
             const float allowed = std::min(momentaryDesired, lastGainDb);
             // sin ganancia previa (lastGainDb==0 por reset inicial) esto permite bajar pero no subir
             lastGainDb = allowed;
-            // no fijar referencia aÃºn: esperar short-term para modo normal
+            // no fijar referencia aún: esperar short-term para modo normal
             out.desiredGainDb = lastGainDb;
             out.referenceInputDb = referenceInputDb;
             return out;

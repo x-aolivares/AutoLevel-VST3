@@ -82,19 +82,19 @@ static void test_jump_quiet_to_loud()
 
 static void test_jump_loud_to_quiet()
 {
-    // -10 a -30, objetivo -20 => subir gradual, sin salto/clic (sin overshoot alto).
+    // -10 a -30, objetivo -20 => subir gradual, sin salto/clic.
     AutoGainController c;
     c.reset(0.0f);
 
     std::vector<float> levels;
-    for (int i = 0; i < 50; ++i) levels.push_back(-10.0f); // estabiliza
-    for (int i = 0; i < 50; ++i) levels.push_back(-30.0f); // salto a bajo
+    for (int i = 0; i < 50; ++i) levels.push_back(-10.0f);  // estabiliza
+    for (int i = 0; i < 150; ++i) levels.push_back(-30.0f); // salto a bajo (15s, subida lenta 5s)
 
     auto r = simulate(c, levels, -20.0f, 0.1f);
     std::cout << "jump_loud_to_quiet finalGain=" << r.finalGainDb
               << " minGain=" << r.minGainDb << " maxGain=" << r.maxGainDb << "\n";
 
-    // Debe terminar cerca de +10 dB.
+    // Debe terminar cerca de +10 dB (subida gradual).
     assert(r.finalGainDb > 7.0f);
     assert(r.finalGainDb < 13.0f);
     // No debe bajar de forma brusca por debajo de -12 dB (no hay razón para bajar).
