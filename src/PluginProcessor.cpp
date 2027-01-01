@@ -18,9 +18,11 @@ AutoLevelAudioProcessor::AutoLevelAudioProcessor()
     gainParameter = parameters.getRawParameterValue(gainParamId);
 }
 
-void AutoLevelAudioProcessor::prepareToPlay(double /*sampleRate*/, int /*samplesPerBlock*/)
+void AutoLevelAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     updateGainFromParameter();
+    inputMeter.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    outputMeter.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
 }
 
 void AutoLevelAudioProcessor::releaseResources()
@@ -57,7 +59,15 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         buffer.clear(channel, 0, numSamples);
 
     updateGainFromParameter();
+
+    // Medición de entrada sobre copia/lectura (no modifica el buffer).
+    inputMeter.processBlock(buffer);
+
+    // Única operación sobre el audio: ganancia lineal uniforme.
     gainProcessor.process(buffer);
+
+    // Medición de salida sobre lectura (no modifica el buffer).
+    outputMeter.processBlock(buffer);
 }
 
 void AutoLevelAudioProcessor::updateGainFromParameter()

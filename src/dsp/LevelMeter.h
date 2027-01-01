@@ -1,30 +1,62 @@
 #pragma once
 
-#include <cstddef>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
+#include <array>
+#include <atomic>
+#include <vector>
+#include <cmath>
 
-// Fase 2: medición de nivel sobre una COPIA de la señal (nunca sobre la salida).
-// - LUFS: ITU-R BS.1770, ventana short-term 3 s (p. ej. libebur128).
-// - RMS: ventana 3 s.
-// Debe ser seguro para el hilo de audio: sin alloc/locks/disco tras prepare().
+// Medición de nivel sobre una COPIA/lectura de la señal (no modifica el buffer).
+// - LUFS short-term (ITU-R BS.1770): K-weighting + ventana deslizante de 3 s.
+// - RMS: ventana deslizante de 3 s.
+// - Pico de muestra (dBFS) para aviso de clip.
+// RT-safe tras prepare(): sin allocations, sin locks, sin disco.
 class LevelMeter
 {
 public:
-    enum class Mode
-    {
-        Lufs,
-        Rms
-    };
-
-    void prepare(double sampleRate, int maxBlockSize, int numChannels);
+    void prepare(double newSampleRate, int maxBlockSize, int newNumChannels);
     void reset();
 
-    // Recibe la señal para medir (copia/lectura). No modifica el buffer de salida.
-    void pushBlock(const float* const* channels, int numChannels, int numSamples);
+    // Lee la señal para medir. NO modifica el buffer.
+    void processBlock(const juce::AudioBuffer<float>& buffer);
 
-    float getMeasuredLevelDb() const;
+    float getLufsShortTerm() const { return lufsShortTerm.load(std::memory_order_relaxed); }
+    float getRms() const { return rmsLevel.load(std::memory_order_relaxed); }
+    float getPeakDbfs() const { return peakDbfs.load(std::memory_order_relaxed); }
 
 private:
-    Mode mode = Mode::Lufs;
-    double sampleRate = 44100.0;
-    int windowSamples = 0;
+    struct BlockEnergy
+    {
+        double weightedSumSquares = 0.0; // K-weighted
+        double unweightedSumSquares = 0.0;
+        int sampleCount = 0;
+    };
+
+    static constexpr double windowSeconds = 3.0;
+    static constexpr double blockSeconds = 0.1; // 100 ms
+    static constexpr int numBlocks = static_cast<int>(windowSeconds / blockSeconds); // 30
+
+    void updateCoefficients();
+    float computeDbfs(double meanSquare) const;
+
+    double sampleRate = 48000.0;
+    int numChannels = 0;
+    int samplesPerBlockWindow = 4800;
+
+    // K-weighting por canal: etapa 1 (shelving) + etapa 2 (high-pass)
+    std::vector<juce::dsp::IIR::Filter<float>> preFilters;
+    std::vector<juce::dsp::IIR::Filter<float>> highPassFilters;
+    std::vector<juce::dsp::IIR::Coefficients<float>::Ptr> preCoefficients;
+    std::vector<juce::dsp::IIR::Coefficients<float>::Ptr> highPassCoefficients;
+
+    // Acumulación por bloques (ventana deslizante 3 s)
+    std::array<BlockEnergy, numBlocks> blocks {};
+    int currentBlockIndex = 0;
+    int samplesInCurrentBlock = 0;
+    BlockEnergy currentAccum {};
+
+    std::atomic<float> lufsShortTerm { -100.0f };
+    std::atomic<float> rmsLevel { -100.0f };
+    std::atomic<float> peakDbfs { -100.0f };
 };

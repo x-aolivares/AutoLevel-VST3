@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "dsp/GainProcessor.h"
+#include "dsp/LevelMeter.h"
 
 class AutoLevelAudioProcessor : public juce::AudioProcessor
 {
@@ -37,6 +38,13 @@ public:
 
     juce::AudioProcessorValueTreeState& getParameters() { return parameters; }
 
+    float getInputLufs() const { return inputMeter.getLufsShortTerm(); }
+    float getInputRms() const { return inputMeter.getRms(); }
+    float getOutputLufs() const { return outputMeter.getLufsShortTerm(); }
+    float getOutputRms() const { return outputMeter.getRms(); }
+    float getInputPeakDbfs() const { return inputMeter.getPeakDbfs(); }
+    float getOutputPeakDbfs() const { return outputMeter.getPeakDbfs(); }
+
     static constexpr const char* gainParamId = "gainDb";
 
 private:
@@ -44,6 +52,8 @@ private:
 
     juce::AudioProcessorValueTreeState parameters;
     GainProcessor gainProcessor;
+    LevelMeter inputMeter;
+    LevelMeter outputMeter;
     std::atomic<float>* gainParameter = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessor)

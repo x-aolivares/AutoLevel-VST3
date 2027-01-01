@@ -1,6 +1,6 @@
 # AutoLevel (prototipo VST3)
 
-Plugin de nivel automático para Cubase 15 Pro (VST3). Fase actual: **fase 1 (ganancia manual + base del proyecto)**.
+Plugin de nivel automático para Cubase 15 Pro (VST3). Fase actual: **fase 2 (medición LUFS/RMS en pantalla, sin ajuste automático)**.
 
 ## Objetivo
 

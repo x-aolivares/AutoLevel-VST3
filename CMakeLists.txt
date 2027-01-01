@@ -42,6 +42,7 @@ target_sources(AutoLevel
     PRIVATE
         src/PluginProcessor.cpp
         src/PluginEditor.cpp
+        src/dsp/LevelMeter.cpp
 )
 
 target_include_directories(AutoLevel
