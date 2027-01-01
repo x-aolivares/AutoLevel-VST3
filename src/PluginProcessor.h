@@ -48,6 +48,7 @@ public:
     float getOutputPeakDbfs() const { return outputMeter.getPeakDbfs(); }
     float getAppliedGainDb() const { return gainProcessor.getCurrentDb(); }
     bool isFixEnabled() const;
+    bool isBypassed() const;
 
     static constexpr const char* targetParamId = "targetDb";
     static constexpr const char* speedParamId = "speed";
