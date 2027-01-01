@@ -3,12 +3,30 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
+class AutoLevelLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    AutoLevelLookAndFeel();
+
+    void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
+                          float sliderPosProportional, float rotaryStartAngle,
+                          float rotaryEndAngle, juce::Slider&) override;
+
+    void drawComboBox(juce::Graphics&, int width, int height, bool isButtonDown,
+                      int buttonX, int buttonY, int buttonW, int buttonH,
+                      juce::ComboBox&) override;
+
+    void drawToggleButton(juce::Graphics&, juce::ToggleButton&,
+                          bool shouldDrawButtonAsHighlighted,
+                          bool shouldDrawButtonAsDown) override;
+};
+
 class AutoLevelAudioProcessorEditor : public juce::AudioProcessorEditor,
                                       private juce::Timer
 {
 public:
     explicit AutoLevelAudioProcessorEditor(AutoLevelAudioProcessor&);
-    ~AutoLevelAudioProcessorEditor() override = default;
+    ~AutoLevelAudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -16,32 +34,31 @@ public:
 private:
     void timerCallback() override;
     void updateDisplays();
+    void drawMetalBackground(juce::Graphics&, juce::Rectangle<float>);
+    void drawMeter(juce::Graphics&, juce::Rectangle<float>, float levelDb, const juce::String& label, const juce::String& valueText);
+    void drawGainBar(juce::Graphics&, juce::Rectangle<float>);
+    void drawTopBar(juce::Graphics&, juce::Rectangle<float>);
+
     static juce::String formatLevel(float value, bool isLufs);
+    static float levelToMeterPos(float db);
 
     AutoLevelAudioProcessor& audioProcessor;
-
-    juce::Label titleLabel;
+    AutoLevelLookAndFeel lookAndFeel;
 
     juce::Slider targetSlider;
-    juce::Label targetLabel;
     juce::Label targetValueLabel;
+    juce::Label targetUnitLabel;
 
     juce::ComboBox unitSelector;
-    juce::Label unitLabel;
     juce::ComboBox speedSelector;
-    juce::Label speedLabel;
     juce::ToggleButton fixButton;
     juce::ToggleButton lookaheadButton;
 
-    juce::Label inputLabel;
-    juce::Label outputLabel;
-    juce::Label inputValueLabel;
-    juce::Label outputValueLabel;
-    juce::Label inputPeakLabel;
-    juce::Label outputPeakLabel;
-    juce::Label gainLabel;
-    juce::Label gainValueLabel;
-    juce::Label noteLabel;
+    juce::TextButton presetButton { "Preset" };
+    juce::TextButton abButton { "A/B" };
+    juce::TextButton undoButton { "Deshacer" };
+    juce::ToggleButton bypassButton { "BYPASS" };
+
     juce::Label versionLabel;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -53,6 +70,12 @@ private:
     std::unique_ptr<ComboAttachment> speedAttachment;
     std::unique_ptr<ButtonAttachment> fixAttachment;
     std::unique_ptr<ButtonAttachment> lookaheadAttachment;
+    std::unique_ptr<ButtonAttachment> bypassAttachment;
+
+    // A/B snapshot simple (UI only)
+    juce::ValueTree snapshotA;
+    juce::ValueTree snapshotB;
+    bool isB = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessorEditor)
 };

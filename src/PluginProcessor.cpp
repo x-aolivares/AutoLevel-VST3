@@ -33,6 +33,10 @@ AutoLevelAudioProcessor::AutoLevelAudioProcessor()
                      std::make_unique<juce::AudioParameterBool>(
                          juce::ParameterID { lookaheadParamId, 1 },
                          "Lookahead 3 s",
+                         false),
+                     std::make_unique<juce::AudioParameterBool>(
+                         juce::ParameterID { bypassParamId, 1 },
+                         "Bypass",
                          false)
                  })
 {
@@ -41,6 +45,7 @@ AutoLevelAudioProcessor::AutoLevelAudioProcessor()
     fixParameter = parameters.getRawParameterValue(fixParamId);
     unitParameter = parameters.getRawParameterValue(unitParamId);
     lookaheadParameter = parameters.getRawParameterValue(lookaheadParamId);
+    bypassParameter = parameters.getRawParameterValue(bypassParamId);
 
     AutoGainControllerConfig config;
     config.maxGainDb = AutoGainConstants::kMaxGainDb;
@@ -159,6 +164,7 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const bool useLufs = isUsingLufs();
     const bool lookaheadEnabled = isLookaheadEnabled();
     const float speedSeconds = getSelectedSpeedSeconds();
+    const bool bypassed = bypassParameter != nullptr && bypassParameter->load(std::memory_order_relaxed) > 0.5f;
 
     updateLookaheadLatency();
     gainProcessor.setSpeedSeconds(speedSeconds);

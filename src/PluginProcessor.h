@@ -54,6 +54,7 @@ public:
     static constexpr const char* fixParamId = "fix";
     static constexpr const char* unitParamId = "unit";
     static constexpr const char* lookaheadParamId = "lookahead";
+    static constexpr const char* bypassParamId = "bypass";
 
 private:
     float getSelectedSpeedSeconds() const;
@@ -77,6 +78,7 @@ private:
     std::atomic<float>* fixParameter = nullptr;
     std::atomic<float>* unitParameter = nullptr;
     std::atomic<float>* lookaheadParameter = nullptr;
+    std::atomic<float>* bypassParameter = nullptr;
     std::atomic<float> savedGainDb { 0.0f };
 
     double currentSampleRate = 44100.0;
