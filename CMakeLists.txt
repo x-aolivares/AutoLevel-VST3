@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AutoLevel VERSION 0.5.3 LANGUAGES CXX)
+project(AutoLevel VERSION 0.5.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -92,6 +92,37 @@ target_compile_definitions(AutoLevelPreview
 )
 
 target_link_libraries(AutoLevelPreview
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_gui_basics
+        juce::juce_recommended_config_flags
+)
+
+# Prueba automatizada de bypass sobre el AutoLevelAudioProcessor real.
+juce_add_console_app(AutoLevelBypassTest
+    PRODUCT_NAME "AutoLevelBypassTest"
+)
+
+target_sources(AutoLevelBypassTest
+    PRIVATE
+        tests/bypass_test.cpp
+        src/PluginProcessor.cpp
+        src/PluginEditor.cpp
+        src/dsp/LevelMeter.cpp
+)
+
+target_include_directories(AutoLevelBypassTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+target_compile_definitions(AutoLevelBypassTest
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        AUTOLEVEL_VERSION="${PROJECT_VERSION}"
+)
+
+target_link_libraries(AutoLevelBypassTest
     PRIVATE
         juce::juce_audio_utils
         juce::juce_dsp

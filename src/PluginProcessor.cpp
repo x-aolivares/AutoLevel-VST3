@@ -126,9 +126,14 @@ bool AutoLevelAudioProcessor::isLookaheadEnabled() const
     return lookaheadParameter != nullptr && lookaheadParameter->load(std::memory_order_relaxed) > 0.5f;
 }
 
+bool AutoLevelAudioProcessor::isBypassed() const
+{
+    return bypassParameter != nullptr && bypassParameter->load(std::memory_order_relaxed) > 0.5f;
+}
+
 void AutoLevelAudioProcessor::updateLookaheadLatency()
 {
-    const int latency = isLookaheadEnabled() ? delayLengthSamples : 0;
+    const int latency = (!isBypassed() && isLookaheadEnabled()) ? delayLengthSamples : 0;
     setLatencySamples(latency);
 }
 
@@ -164,9 +169,17 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const bool useLufs = isUsingLufs();
     const bool lookaheadEnabled = isLookaheadEnabled();
     const float speedSeconds = getSelectedSpeedSeconds();
-    const bool bypassed = bypassParameter != nullptr && bypassParameter->load(std::memory_order_relaxed) > 0.5f;
+    const bool bypassed = isBypassed();
 
     updateLookaheadLatency();
+
+    if (bypassed)
+    {
+        // True bypass: no modifica audio, no contamina medición ni altera ganancia/latencia.
+        outputMeter.processBlock(buffer);
+        return;
+    }
+
     gainProcessor.setSpeedSeconds(speedSeconds);
 
     // Medición sobre señal sin retraso (lectura). No copiar/asignar en audio thread.
