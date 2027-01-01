@@ -2,16 +2,16 @@
 
 namespace
 {
-const juce::Colour kBgTop      (0xff2d, 0x31, 0x36);
-const juce::Colour kBgBottom   (0xff19, 0x1c, 0x20);
-const juce::Colour kPanel      (0xff22, 0x25, 0x29);
-const juce::Colour kPanelEdge  (0xff46, 0x4b, 0x52);
-const juce::Colour kText       (0xffe4, 0xe4, 0xe0);
-const juce::Colour kTextDim    (0xff9a, 0x9d, 0xa2);
-const juce::Colour kAmber      (0xffd6, 0xa8, 0x5a);
-const juce::Colour kGreen      (0xff7f, 0xd3, 0x7a);
-const juce::Colour kRed        (0xffe0, 0x5a, 0x5a);
-const juce::Colour kMeterBg    (0xff10, 0x12, 0x14);
+const juce::Colour kBgTop      (0xff2d3136u);
+const juce::Colour kBgBottom   (0xff191c20u);
+const juce::Colour kPanel      (0xff222529u);
+const juce::Colour kPanelEdge  (0xff464b52u);
+const juce::Colour kText       (0xffe4e4e0u);
+const juce::Colour kTextDim    (0xff9a9da2u);
+const juce::Colour kAmber      (0xffd6a85au);
+const juce::Colour kGreen      (0xff7fd37au);
+const juce::Colour kRed        (0xffe05a5au);
+const juce::Colour kMeterBg    (0xff101214u);
 }
 
 AutoLevelLookAndFeel::AutoLevelLookAndFeel()
@@ -213,7 +213,7 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
 
     undoButton.onClick = [this]
     {
-        audioProcessor.getParameters().undoManager.undo();
+        if (auto* um = audioProcessor.getParameters().undoManager) um->undo();
     };
 
     bypassButton.onClick = [this]

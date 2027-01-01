@@ -173,9 +173,9 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const bool blockSignal = bufferHasSignal(buffer, AutoGainConstants::kSilenceGateDb);
 
     bool transportRunning = true;
-    if (auto* playHead = getPlayHead())
+    if (auto* ph = getPlayHead())
     {
-        if (auto pos = playHead->getPosition())
+        if (auto pos = ph->getPosition())
             transportRunning = pos->getIsPlaying();
     }
 
