@@ -53,14 +53,14 @@ int main()
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
 
-    AutoLevelAudioProcessor processor;
+    shapes::autolevel::AudioProcessor processor;
     processor.setPlayConfigDetails(2, 2, sampleRate, blockSize);
     processor.prepareToPlay(sampleRate, blockSize);
 
-    auto* targetParam = processor.getParameters().getParameter(AutoLevelAudioProcessor::targetParamId);
-    auto* speedParam = processor.getParameters().getParameter(AutoLevelAudioProcessor::speedParamId);
-    auto* lookaheadParam = processor.getParameters().getParameter(AutoLevelAudioProcessor::lookaheadParamId);
-    auto* bypassParam = processor.getParameters().getParameter(AutoLevelAudioProcessor::bypassParamId);
+    auto* targetParam = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::targetParamId);
+    auto* speedParam = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::speedParamId);
+    auto* lookaheadParam = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::lookaheadParamId);
+    auto* bypassParam = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::bypassParamId);
     require(targetParam != nullptr && speedParam != nullptr && lookaheadParam != nullptr && bypassParam != nullptr,
             "Missing required parameters");
 
@@ -136,6 +136,37 @@ int main()
     require(processor.getLatencySamples() > 0, "Expected lookahead latency restored after un-bypass");
     require(std::fabs(processor.getAppliedGainDb() - gainBeforeBypassDb) < 0.5f,
             "Expected gain to resume smoothly from preserved value");
+
+    // 4. Round-trip de estado: guardar y restaurar en un procesador nuevo debe
+    //    reproducir los parametros (equivalente a reabrir un proyecto de Cubase).
+    auto* fixParam = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::fixParamId);
+    auto* unitParam = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::unitParamId);
+    require(fixParam != nullptr && unitParam != nullptr, "Missing fix/unit parameters");
+    targetParam->setValueNotifyingHost(targetParam->convertTo0to1(-23.0f));
+    speedParam->setValueNotifyingHost(speedParam->convertTo0to1(1.0f));
+    lookaheadParam->setValueNotifyingHost(0.0f); // bool: 0.0/1.0 (0.5 no es un valor valido)
+    fixParam->setValueNotifyingHost(1.0f);
+    unitParam->setValueNotifyingHost(1.0f);
+
+    juce::MemoryBlock savedState;
+    processor.getStateInformation(savedState);
+
+    shapes::autolevel::AudioProcessor reopened;
+    reopened.setPlayConfigDetails(2, 2, sampleRate, blockSize);
+    reopened.prepareToPlay(sampleRate, blockSize);
+    reopened.setStateInformation(savedState.getData(), savedState.getSize());
+
+    auto checkParam = [&] (juce::AudioProcessorParameter* a, juce::AudioProcessorParameter* b, const char* msg)
+    {
+        require(b != nullptr && std::fabs(a->getValue() - b->getValue()) < 0.002f, msg);
+    };
+    checkParam(targetParam,    reopened.getParameters().getParameter(shapes::autolevel::AudioProcessor::targetParamId),    "State round-trip: target");
+    checkParam(speedParam,     reopened.getParameters().getParameter(shapes::autolevel::AudioProcessor::speedParamId),     "State round-trip: speed");
+    checkParam(lookaheadParam, reopened.getParameters().getParameter(shapes::autolevel::AudioProcessor::lookaheadParamId), "State round-trip: lookahead");
+    checkParam(fixParam,       reopened.getParameters().getParameter(shapes::autolevel::AudioProcessor::fixParamId),       "State round-trip: fix");
+    checkParam(unitParam,      reopened.getParameters().getParameter(shapes::autolevel::AudioProcessor::unitParamId),      "State round-trip: unit");
+    checkParam(bypassParam,    reopened.getParameters().getParameter(shapes::autolevel::AudioProcessor::bypassParamId),    "State round-trip: bypass");
+    std::cout << "state: round-trip OK (target/speed/lookahead/fix/unit/bypass)" << std::endl;
 
     std::cout << "BYPASS TEST PASSED" << std::endl;
     return 0;

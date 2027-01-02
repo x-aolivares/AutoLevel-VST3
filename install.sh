@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AutoLevel - instalador directo de VST3 desde GitHub Releases (sin .exe)
+# Shapes (componente AutoLevel) - instalador directo desde GitHub Releases (sin .exe)
 #
 # Uso local:
 #   ./install.sh
@@ -8,17 +8,17 @@
 #   ./install.sh --dry-run
 #
 # Uso remoto (one-liner en Git Bash):
-#   bash <(curl -fsSL --ssl-no-revoke https://raw.githubusercontent.com/x-aolivares/AutoLevel-VST3/master/install.sh)
+#   bash <(curl -fsSL --ssl-no-revoke https://raw.githubusercontent.com/x-aolivares/shapes-plugins/master/install.sh)
 #
 # Variables opcionales:
-#   AUTOLEVEL_REPO       (default: x-aolivares/AutoLevel-VST3)
+#   SHAPES_REPO          (default: x-aolivares/shapes-plugins; alias AUTOLEVEL_REPO)
 #   AUTOLEVEL_VST3_DIR   (default: C:\Program Files\Common Files\VST3)
 #   GH_TOKEN / GITHUB_TOKEN  (opcional, evita rate-limit de GitHub API)
 set -euo pipefail
 
-REPO="${AUTOLEVEL_REPO:-x-aolivares/AutoLevel-VST3}"
+REPO="${SHAPES_REPO:-${AUTOLEVEL_REPO:-x-aolivares/shapes-plugins}}"
 PLUGIN_NAME="AutoLevel.vst3"
-ASSET_NAME="AutoLevel-Windows-x64-VST3.zip"
+ASSET_NAME="Shapes-AutoLevel-Windows-x64-VST3.zip"
 DEFAULT_VST3_DIR='C:\Program Files\Common Files\VST3'
 TARGET_DIR="${AUTOLEVEL_VST3_DIR:-$DEFAULT_VST3_DIR}"
 TAG=""
@@ -31,7 +31,7 @@ if [ -t 1 ]; then
 else
   C_GREEN=""; C_YELLOW=""; C_RED=""; C_CYAN=""; C_RESET=""
 fi
-info()    { printf '%s[autolevel]%s %s\n' "$C_CYAN" "$C_RESET" "$*"; }
+info()    { printf '%s[shapes]%s %s\n' "$C_CYAN" "$C_RESET" "$*"; }
 success() { printf '%s[ok]%s        %s\n' "$C_GREEN" "$C_RESET" "$*"; }
 warn()    { printf '%s[warn]%s      %s\n' "$C_YELLOW" "$C_RESET" "$*" >&2; }
 die()     { printf '%s[err]%s       %s\n' "$C_RED" "$C_RESET" "$*" >&2; exit 1; }
@@ -116,7 +116,7 @@ if powershell.exe -NoProfile -Command "if (Get-Process -Name 'Cubase*' -ErrorAct
 fi
 
 # --- Descargar y extraer en temporal ----------------------------------------
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/autolevel-install.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/shapes-install.XXXXXX")"
 cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 

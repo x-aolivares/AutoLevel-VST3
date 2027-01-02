@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
-AutoLevelAudioProcessor::AutoLevelAudioProcessor()
-    : AudioProcessor(BusesProperties()
+shapes::autolevel::AudioProcessor::AudioProcessor()
+    : juce::AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "PARAMS",
@@ -56,7 +56,7 @@ AutoLevelAudioProcessor::AutoLevelAudioProcessor()
     autoGainController.setConfig(config);
 }
 
-void AutoLevelAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
+void shapes::autolevel::AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
 
@@ -79,11 +79,11 @@ void AutoLevelAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     updateLookaheadLatency();
 }
 
-void AutoLevelAudioProcessor::releaseResources()
+void shapes::autolevel::AudioProcessor::releaseResources()
 {
 }
 
-bool AutoLevelAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+bool shapes::autolevel::AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     const auto& mainOutput = layouts.getMainOutputChannelSet();
     const auto& mainInput = layouts.getMainInputChannelSet();
@@ -98,7 +98,7 @@ bool AutoLevelAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts)
     return mainOutput.size() <= 8;
 }
 
-float AutoLevelAudioProcessor::getSelectedSpeedSeconds() const
+float shapes::autolevel::AudioProcessor::getSelectedSpeedSeconds() const
 {
     const int index = speedParameter != nullptr ? static_cast<int>(speedParameter->load(std::memory_order_relaxed)) : 0;
     switch (index)
@@ -110,28 +110,28 @@ float AutoLevelAudioProcessor::getSelectedSpeedSeconds() const
     }
 }
 
-bool AutoLevelAudioProcessor::isUsingLufs() const
+bool shapes::autolevel::AudioProcessor::isUsingLufs() const
 {
     const int index = unitParameter != nullptr ? static_cast<int>(unitParameter->load(std::memory_order_relaxed)) : 0;
     return index == 0;
 }
 
-bool AutoLevelAudioProcessor::isFixEnabled() const
+bool shapes::autolevel::AudioProcessor::isFixEnabled() const
 {
     return fixParameter != nullptr && fixParameter->load(std::memory_order_relaxed) > 0.5f;
 }
 
-bool AutoLevelAudioProcessor::isLookaheadEnabled() const
+bool shapes::autolevel::AudioProcessor::isLookaheadEnabled() const
 {
     return lookaheadParameter != nullptr && lookaheadParameter->load(std::memory_order_relaxed) > 0.5f;
 }
 
-bool AutoLevelAudioProcessor::isBypassed() const
+bool shapes::autolevel::AudioProcessor::isBypassed() const
 {
     return bypassParameter != nullptr && bypassParameter->load(std::memory_order_relaxed) > 0.5f;
 }
 
-void AutoLevelAudioProcessor::updateLookaheadLatency()
+void shapes::autolevel::AudioProcessor::updateLookaheadLatency()
 {
     const int latency = (!isBypassed() && isLookaheadEnabled()) ? delayLengthSamples : 0;
     setLatencySamples(latency);
@@ -152,7 +152,7 @@ static bool bufferHasSignal(const juce::AudioBuffer<float>& buffer, float thresh
     return false;
 }
 
-void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+void shapes::autolevel::AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
     juce::ignoreUnused(midiMessages);
@@ -259,33 +259,33 @@ void AutoLevelAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     savedGainDb.store(gainProcessor.getCurrentDb(), std::memory_order_relaxed);
 }
 
-bool AutoLevelAudioProcessor::hasEditor() const
+bool shapes::autolevel::AudioProcessor::hasEditor() const
 {
     return true;
 }
 
-juce::AudioProcessorEditor* AutoLevelAudioProcessor::createEditor()
+juce::AudioProcessorEditor* shapes::autolevel::AudioProcessor::createEditor()
 {
-    return new AutoLevelAudioProcessorEditor(*this);
+    return new shapes::autolevel::AudioProcessorEditor(*this);
 }
 
-const juce::String AutoLevelAudioProcessor::getName() const
+const juce::String shapes::autolevel::AudioProcessor::getName() const
 {
     return "AutoLevel";
 }
 
-bool AutoLevelAudioProcessor::acceptsMidi() const { return false; }
-bool AutoLevelAudioProcessor::producesMidi() const { return false; }
-bool AutoLevelAudioProcessor::isMidiEffect() const { return false; }
-double AutoLevelAudioProcessor::getTailLengthSeconds() const { return 0.0; }
+bool shapes::autolevel::AudioProcessor::acceptsMidi() const { return false; }
+bool shapes::autolevel::AudioProcessor::producesMidi() const { return false; }
+bool shapes::autolevel::AudioProcessor::isMidiEffect() const { return false; }
+double shapes::autolevel::AudioProcessor::getTailLengthSeconds() const { return 0.0; }
 
-int AutoLevelAudioProcessor::getNumPrograms() { return 1; }
-int AutoLevelAudioProcessor::getCurrentProgram() { return 0; }
-void AutoLevelAudioProcessor::setCurrentProgram(int /*index*/) {}
-const juce::String AutoLevelAudioProcessor::getProgramName(int /*index*/) { return {}; }
-void AutoLevelAudioProcessor::changeProgramName(int /*index*/, const juce::String& /*newName*/) {}
+int shapes::autolevel::AudioProcessor::getNumPrograms() { return 1; }
+int shapes::autolevel::AudioProcessor::getCurrentProgram() { return 0; }
+void shapes::autolevel::AudioProcessor::setCurrentProgram(int /*index*/) {}
+const juce::String shapes::autolevel::AudioProcessor::getProgramName(int /*index*/) { return {}; }
+void shapes::autolevel::AudioProcessor::changeProgramName(int /*index*/, const juce::String& /*newName*/) {}
 
-void AutoLevelAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+void shapes::autolevel::AudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty("savedGainDb", gainProcessor.getCurrentDb(), nullptr);
@@ -293,7 +293,7 @@ void AutoLevelAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     copyXmlToBinary(*xml, destData);
 }
 
-void AutoLevelAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+void shapes::autolevel::AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
 
@@ -312,5 +312,5 @@ void AutoLevelAudioProcessor::setStateInformation(const void* data, int sizeInBy
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new AutoLevelAudioProcessor();
+    return new shapes::autolevel::AudioProcessor();
 }

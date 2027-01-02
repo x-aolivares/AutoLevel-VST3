@@ -26,12 +26,12 @@ endif()
 
 juce_add_binary_data(AutoLevelAssets
     SOURCES
-        src/ui/assets/faceplate.png
-        src/ui/assets/knob_base.png
+        ../../shared/ui/assets/faceplate.png
+        ../../shared/ui/assets/knob_base.png
 )
 
 juce_add_plugin(AutoLevel
-    COMPANY_NAME "Prototype"
+    COMPANY_NAME "Shapes"
     PLUGIN_MANUFACTURER_CODE Prtp
     PLUGIN_CODE Alvl
     FORMATS VST3

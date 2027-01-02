@@ -38,14 +38,14 @@ int main(int argc, char* argv[])
     if (argc > 1)
         outDir = juce::File(argv[1]);
 
-    AutoLevelAudioProcessor processor;
+    shapes::autolevel::AudioProcessor processor;
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
     processor.setPlayConfigDetails(2, 2, sampleRate, blockSize);
     processor.prepareToPlay(sampleRate, blockSize);
 
-    std::unique_ptr<AutoLevelAudioProcessorEditor> editor(
-        dynamic_cast<AutoLevelAudioProcessorEditor*>(processor.createEditor()));
+    std::unique_ptr<shapes::autolevel::AudioProcessorEditor> editor(
+        dynamic_cast<shapes::autolevel::AudioProcessorEditor*>(processor.createEditor()));
     if (editor == nullptr)
     {
         std::cerr << "No se pudo crear el editor" << std::endl;
@@ -56,8 +56,8 @@ int main(int argc, char* argv[])
     editor->resized();
 
     // Pasar audio real (tono modulado en volumen) para validar vúmetro y curva del analizador.
-    auto* targetParam = processor.getParameters().getParameter(AutoLevelAudioProcessor::targetParamId);
-    auto* speedParam  = processor.getParameters().getParameter(AutoLevelAudioProcessor::speedParamId);
+    auto* targetParam = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::targetParamId);
+    auto* speedParam  = processor.getParameters().getParameter(shapes::autolevel::AudioProcessor::speedParamId);
     if (targetParam != nullptr) targetParam->setValueNotifyingHost(targetParam->convertTo0to1(-15.0f));
     if (speedParam != nullptr)  speedParam->setValueNotifyingHost(1.0f); // Rapida (1 s)
 
