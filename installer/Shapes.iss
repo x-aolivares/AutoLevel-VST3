@@ -2,7 +2,7 @@
 ; La versión es la de AutoLevel (componente), definida en plugins/AutoLevel/CMakeLists.txt.
 ; En CI se puede inyectar con: ISCC /DAppVersion=X.Y.Z installer\Shapes.iss
 #ifndef AppVersion
-  #define AppVersion "0.6.0"
+  #define AppVersion "0.7.0"
 #endif
 #define AppName "Shapes"
 #define AppPublisher "Shapes"
