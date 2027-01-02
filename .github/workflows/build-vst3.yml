@@ -16,8 +16,8 @@ jobs:
 
       - name: Build tests
         run: |
-          g++ -std=c++17 -O2 -Wall -Wextra -pedantic -I./src -o /tmp/auto_gain_tests tests/auto_gain_tests.cpp
-          g++ -std=c++17 -O2 -Wall -Wextra -pedantic -I./src -o /tmp/overshoot_test tests/overshoot_test.cpp
+          g++ -std=c++17 -O2 -Wall -Wextra -pedantic -I./plugins/AutoLevel/src -o /tmp/auto_gain_tests plugins/AutoLevel/tests/auto_gain_tests.cpp
+          g++ -std=c++17 -O2 -Wall -Wextra -pedantic -I./plugins/AutoLevel/src -o /tmp/overshoot_test plugins/AutoLevel/tests/overshoot_test.cpp
 
       - name: Run tests
         run: |
@@ -39,7 +39,7 @@ jobs:
           key: juce-${{ runner.os }}-8.0.4
 
       - name: Configure (CMake)
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -S plugins/AutoLevel -B build -G "Visual Studio 17 2022" -A x64
 
       - name: Build (Release)
         run: cmake --build build --config Release --target AutoLevel_VST3
@@ -59,7 +59,7 @@ jobs:
       - name: Upload UI screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: AutoLevel-UI-Screenshots
+          name: Shapes-AutoLevel-UI-Screenshots
           path: preview/*.png
 
       - name: Package VST3 (zip)
@@ -68,7 +68,7 @@ jobs:
           $vst3 = Get-ChildItem -Path build -Recurse -Directory -Filter "AutoLevel.vst3" | Select-Object -First 1
           if (-not $vst3) { throw "No se encontró AutoLevel.vst3 en build/" }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path $vst3.FullName -DestinationPath dist/AutoLevel-Windows-x64-VST3.zip -Force
+          Compress-Archive -Path $vst3.FullName -DestinationPath dist/Shapes-AutoLevel-Windows-x64-VST3.zip -Force
           Write-Host "Empaquetado: $($vst3.FullName)"
 
       - name: Build installer (Inno Setup)
@@ -76,13 +76,13 @@ jobs:
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "iscc" }
-          & $iscc "installer\AutoLevel.iss"
+          & $iscc "installer\Shapes.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC falló con código $LASTEXITCODE" }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AutoLevel-Windows-x64
+          name: Shapes-AutoLevel-Windows-x64
           path: dist/
           if-no-files-found: error
 
@@ -96,13 +96,13 @@ jobs:
       - name: Download artifact
         uses: actions/download-artifact@v4
         with:
-          name: AutoLevel-Windows-x64
+          name: Shapes-AutoLevel-Windows-x64
           path: dist
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/AutoLevel-Windows-x64-Setup.exe
-            dist/AutoLevel-Windows-x64-VST3.zip
+            dist/Shapes-Setup-*.exe
+            dist/Shapes-AutoLevel-Windows-x64-VST3.zip
           generate_release_notes: true

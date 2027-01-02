@@ -6,11 +6,14 @@
 #include "dsp/GainProcessor.h"
 #include "dsp/LevelMeter.h"
 
-class AutoLevelAudioProcessor : public juce::AudioProcessor
+namespace shapes::autolevel
+{
+
+class AudioProcessor : public juce::AudioProcessor
 {
 public:
-    AutoLevelAudioProcessor();
-    ~AutoLevelAudioProcessor() override = default;
+    AudioProcessor();
+    ~AudioProcessor() override = default;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -84,5 +87,7 @@ private:
 
     double currentSampleRate = 44100.0;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioProcessor)
 };
+
+} // namespace shapes::autolevel

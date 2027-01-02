@@ -1,4 +1,6 @@
-# AutoLevel (prototipo VST3)
+# Shapes — AutoLevel
+
+Bundle **Shapes** · *"Sound, Shapes & Style"* · Componente: **AutoLevel** (VST3)
 
 Plugin de nivel automático para Cubase 15 Pro (VST3). Fase actual: **fase 2 (medición LUFS/RMS en pantalla, sin ajuste automático)**.
 
@@ -7,10 +9,10 @@ Plugin de nivel automático para Cubase 15 Pro (VST3). Fase actual: **fase 2 (me
 Para instalar o actualizar al **último release** directamente en `C:\Program Files\Common Files\VST3\AutoLevel.vst3` (sin bajar ni recorrer el instalador `.exe`), ejecuta en Git Bash:
 
 ```bash
-bash <(curl -fsSL --ssl-no-revoke https://raw.githubusercontent.com/x-aolivares/AutoLevel-VST3/master/install.sh)
+bash <(curl -fsSL --ssl-no-revoke https://raw.githubusercontent.com/x-aolivares/shapes-plugins/master/install.sh)
 ```
 
-Eso consulta el último release publicado en GitHub (`x-aolivares/AutoLevel-VST3`), descarga `AutoLevel-Windows-x64-VST3.zip`, extrae `AutoLevel.vst3`, lo instala en la carpeta estándar de VST3 (pidiendo UAC solo si hace falta) y verifica el binario. Si Cubase está abierto, avisa para que lo reinicies y recargues el plugin.
+Eso consulta el último release publicado en GitHub (`x-aolivares/shapes-plugins`), descarga `Shapes-AutoLevel-Windows-x64-VST3.zip`, extrae `AutoLevel.vst3`, lo instala en la carpeta estándar de VST3 (pidiendo UAC solo si hace falta) y verifica el binario. Si Cubase está abierto, avisa para que lo reinicies y recargues el plugin.
 
 Opciones útiles (también funciona en local con `./install.sh`):
 
@@ -20,9 +22,9 @@ Opciones útiles (también funciona en local con `./install.sh`):
 ./install.sh --dry-run                    # comprobar release y URL sin tocar nada
 ```
 
-Variables opcionales: `AUTOLEVEL_REPO`, `AUTOLEVEL_VST3_DIR`, `GH_TOKEN` / `GITHUB_TOKEN` (evita rate-limit de la API de GitHub).
+Variables opcionales: `SHAPES_REPO` (alias `AUTOLEVEL_REPO`), `AUTOLEVEL_VST3_DIR`, `GH_TOKEN` / `GITHUB_TOKEN` (evita rate-limit de la API de GitHub).
 
-*(Alternativa manual: en GitHub Releases también se siguen publicando `AutoLevel-Windows-x64-Setup.exe` y `AutoLevel-Windows-x64-VST3.zip`.)*
+*(Alternativa manual: en GitHub Releases también se siguen publicando `Shapes-Setup-<versión>.exe` y `Shapes-AutoLevel-Windows-x64-VST3.zip`.)*
 
 ## Objetivo
 
@@ -41,9 +43,9 @@ Medir el volumen de la señal y aplicar **solo ganancia** hasta llegar a un obje
 ## Estructura
 
 ```
-plugins/AutoLevel/
-  CMakeLists.txt
-  README.md
+plugins/AutoLevel/          # código del plugin AutoLevel (CMakeLists.txt, src/, tests/, tools/)
+shared/                     # assets y diseño compartidos del bundle (ui/assets/, design/, docs/)
+installer/                  # instalador del bundle Shapes (Shapes.iss)
   src/
     PluginProcessor.h/.cpp   # Host/JUCE, parámetros, processBlock
     PluginEditor.h/.cpp      # UI provisional (fase 1). UI final tras aprobar boceto.
@@ -86,11 +88,11 @@ plugins/AutoLevel/
 Requiere JUCE instalado localmente (o deja que CMake lo descargue con FetchContent).
 
 ```powershell
-cmake -S plugins/AutoLevel -B plugins/AutoLevel/build -DJUCE_DIR=C:/ruta/a/JUCE
-cmake --build plugins/AutoLevel/build --config Release
+cmake -S plugins/AutoLevel -B build -DJUCE_DIR=C:/ruta/a/JUCE
+cmake --build build --config Release
 ```
 
-El formato generado es VST3. Puedes activar `COPY_PLUGIN_AFTER_BUILD` o usar el instalador generado por Inno Setup (`installer/AutoLevel.iss`).
+El formato generado es VST3. Puedes activar `COPY_PLUGIN_AFTER_BUILD` o usar el instalador del bundle Shapes (`installer/Shapes.iss`).
 
 ## Licencia
 

@@ -27,21 +27,21 @@ float dbToAnalyzerY(float db, juce::Rectangle<float> area)
 }
 }
 
-AutoLevelLookAndFeel::AutoLevelLookAndFeel()
+shapes::ui::LookAndFeel::LookAndFeel()
 {
     knobBaseImage = juce::ImageCache::getFromMemory(BinaryData::knob_base_png,
                                                     BinaryData::knob_base_pngSize);
-    setColour(juce::Label::textColourId, Ui::kInk);
+    setColour(juce::Label::textColourId, shapes::ui::kInk);
 }
 
-void AutoLevelLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
+void shapes::ui::LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                             float sliderPosProportional, float rotaryStartAngle,
                                             float rotaryEndAngle, juce::Slider&)
 {
     const auto bounds = juce::Rectangle<float>((float) x, (float) y, (float) width, (float) height);
     const auto centre = bounds.getCentre();
     const float drawSize = juce::jmin(bounds.getWidth(), bounds.getHeight());
-    const float visualRadius = drawSize * 0.5f * Ui::kKnobAssetFillRatio;
+    const float visualRadius = drawSize * 0.5f * shapes::ui::kKnobAssetFillRatio;
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
     // 1. Sombra fija proyectada hacia abajo-derecha (luz superior izquierda).
@@ -98,14 +98,14 @@ void AutoLevelLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int
 
     juce::Path pointer;
     pointer.addRoundedRectangle(-lineWidth * 0.5f, -lineOuter, lineWidth, lineLength, lineWidth * 0.5f);
-    g.setColour(Ui::kPointer);
+    g.setColour(shapes::ui::kPointer);
     g.fillPath(pointer, lineXform);
 }
 
 // RackButton (LED redondo superior + botón biselado tipo hardware vintage)
-RackButton::RackButton(const juce::String& labelText) : juce::Button(labelText) {}
+shapes::ui::RackButton::RackButton(const juce::String& labelText) : juce::Button(labelText) {}
 
-void RackButton::setLit(bool shouldBeLit)
+void shapes::ui::RackButton::setLit(bool shouldBeLit)
 {
     if (lit != shouldBeLit)
     {
@@ -114,7 +114,7 @@ void RackButton::setLit(bool shouldBeLit)
     }
 }
 
-void RackButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
+void shapes::ui::RackButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
 {
     const auto bounds = getLocalBounds().toFloat();
     const float h = bounds.getHeight();
@@ -126,8 +126,8 @@ void RackButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
     if (lit)
     {
         const float haloR = ledRadius * 3.1f;
-        juce::ColourGradient halo(Ui::kAmberGlow.withAlpha(0.55f), ledCentre.x, ledCentre.y,
-                                  Ui::kAmberGlow.withAlpha(0.0f), ledCentre.x + haloR, ledCentre.y, true);
+        juce::ColourGradient halo(shapes::ui::kAmberGlow.withAlpha(0.55f), ledCentre.x, ledCentre.y,
+                                  shapes::ui::kAmberGlow.withAlpha(0.0f), ledCentre.x + haloR, ledCentre.y, true);
         g.setGradientFill(halo);
         g.fillEllipse(ledCentre.x - haloR, ledCentre.y - haloR, haloR * 2.0f, haloR * 2.0f);
     }
@@ -165,7 +165,7 @@ void RackButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
     // Glow exterior sutil cuando está iluminado.
     if (lit)
     {
-        g.setColour(Ui::kAmberGlow.withAlpha(0.28f));
+        g.setColour(shapes::ui::kAmberGlow.withAlpha(0.28f));
         g.fillRoundedRectangle(btnRect.expanded(2.5f), corner + 2.0f);
     }
 
@@ -200,8 +200,8 @@ void RackButton::paintButton(juce::Graphics& g, bool highlighted, bool down)
 }
 
 // Editor
-AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProcessor& p)
-    : AudioProcessorEditor(&p),
+shapes::autolevel::AudioProcessorEditor::AudioProcessorEditor(shapes::autolevel::AudioProcessor& p)
+    : juce::AudioProcessorEditor(&p),
       audioProcessor(p)
 {
     setLookAndFeel(&lookAndFeel);
@@ -215,7 +215,7 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     // 1. OBJETIVO (continua: -40 a -6 dB, default -15.0 dB).
     targetSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     targetSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    targetSlider.setRotaryParameters(Ui::kTargetStartAngle, Ui::kTargetEndAngle, true);
+    targetSlider.setRotaryParameters(shapes::ui::kTargetStartAngle, shapes::ui::kTargetEndAngle, true);
     targetSlider.setDoubleClickReturnValue(true, AutoGainConstants::kDefaultTargetDb);
     targetSlider.onValueChange = [this] { repaint(); };
     addAndMakeVisible(targetSlider);
@@ -223,7 +223,7 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     // 2. LOOKAHEAD (2 posiciones fijas: OFF / 3 s).
     lookaheadSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     lookaheadSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    lookaheadSlider.setRotaryParameters(Ui::kLookaheadStartAngle, Ui::kLookaheadEndAngle, true);
+    lookaheadSlider.setRotaryParameters(shapes::ui::kLookaheadStartAngle, shapes::ui::kLookaheadEndAngle, true);
     lookaheadSlider.setRange(0.0, 1.0, 1.0);
     lookaheadSlider.setDoubleClickReturnValue(true, 0.0);
     lookaheadSlider.onValueChange = [this] { repaint(); };
@@ -232,7 +232,7 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     // 3. VELOCIDAD (3 posiciones fijas: 5 s / 3 s / 1 s).
     speedSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     speedSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    speedSlider.setRotaryParameters(Ui::kSpeedStartAngle, Ui::kSpeedEndAngle, true);
+    speedSlider.setRotaryParameters(shapes::ui::kSpeedStartAngle, shapes::ui::kSpeedEndAngle, true);
     speedSlider.setRange(0.0, 2.0, 1.0);
     speedSlider.setDoubleClickReturnValue(true, 0.0);
     speedSlider.onValueChange = [this] { repaint(); };
@@ -246,23 +246,23 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     auto& params = audioProcessor.getParameters();
     lufsButton.onClick = [this]
     {
-        if (auto* pUnit = audioProcessor.getParameters().getParameter(AutoLevelAudioProcessor::unitParamId))
+        if (auto* pUnit = audioProcessor.getParameters().getParameter(shapes::autolevel::AudioProcessor::unitParamId))
             pUnit->setValueNotifyingHost(0.0f);
     };
     rmsButton.onClick = [this]
     {
-        if (auto* pUnit = audioProcessor.getParameters().getParameter(AutoLevelAudioProcessor::unitParamId))
+        if (auto* pUnit = audioProcessor.getParameters().getParameter(shapes::autolevel::AudioProcessor::unitParamId))
             pUnit->setValueNotifyingHost(1.0f);
     };
     addAndMakeVisible(lufsButton);
     addAndMakeVisible(rmsButton);
 
-    targetAttachment    = std::make_unique<SliderAttachment>(params, AutoLevelAudioProcessor::targetParamId, targetSlider);
-    lookaheadAttachment = std::make_unique<SliderAttachment>(params, AutoLevelAudioProcessor::lookaheadParamId, lookaheadSlider);
-    speedAttachment     = std::make_unique<SliderAttachment>(params, AutoLevelAudioProcessor::speedParamId, speedSlider);
-    fixAttachment       = std::make_unique<ButtonAttachment>(params, AutoLevelAudioProcessor::fixParamId, fixButton);
+    targetAttachment    = std::make_unique<SliderAttachment>(params, shapes::autolevel::AudioProcessor::targetParamId, targetSlider);
+    lookaheadAttachment = std::make_unique<SliderAttachment>(params, shapes::autolevel::AudioProcessor::lookaheadParamId, lookaheadSlider);
+    speedAttachment     = std::make_unique<SliderAttachment>(params, shapes::autolevel::AudioProcessor::speedParamId, speedSlider);
+    fixAttachment       = std::make_unique<ButtonAttachment>(params, shapes::autolevel::AudioProcessor::fixParamId, fixButton);
 
-    if (auto* pUnit = params.getParameter(AutoLevelAudioProcessor::unitParamId))
+    if (auto* pUnit = params.getParameter(shapes::autolevel::AudioProcessor::unitParamId))
     {
         unitAttachment = std::make_unique<juce::ParameterAttachment>(
             *pUnit,
@@ -280,7 +280,7 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     displayedGainDb = audioProcessor.getAppliedGainDb();
 
     if (auto* constrainer = getConstrainer())
-        constrainer->setFixedAspectRatio((double) Ui::kDesignWidth / (double) Ui::kDesignHeight);
+        constrainer->setFixedAspectRatio((double) shapes::ui::kDesignWidth / (double) shapes::ui::kDesignHeight);
 
     setResizable(true, true);
     setResizeLimits(800, 450, 1600, 900);
@@ -288,17 +288,17 @@ AutoLevelAudioProcessorEditor::AutoLevelAudioProcessorEditor(AutoLevelAudioProce
     startTimerHz(20);
 }
 
-AutoLevelAudioProcessorEditor::~AutoLevelAudioProcessorEditor()
+shapes::autolevel::AudioProcessorEditor::~AudioProcessorEditor()
 {
     setLookAndFeel(nullptr);
 }
 
-void AutoLevelAudioProcessorEditor::stepMetersAndRefresh()
+void shapes::autolevel::AudioProcessorEditor::stepMetersAndRefresh()
 {
     // Sincronizar LED de FIJAR (útil cuando cambia por automatización del host).
     fixButton.setLit(audioProcessor.isFixEnabled());
 
-    const bool isLufs = ((int) audioProcessor.getParameters().getRawParameterValue(AutoLevelAudioProcessor::unitParamId)->load() == 0);
+    const bool isLufs = ((int) audioProcessor.getParameters().getRawParameterValue(shapes::autolevel::AudioProcessor::unitParamId)->load() == 0);
     lufsButton.setLit(isLufs);
     rmsButton.setLit(!isLufs);
 
@@ -320,23 +320,23 @@ void AutoLevelAudioProcessorEditor::stepMetersAndRefresh()
     repaint();
 }
 
-void AutoLevelAudioProcessorEditor::timerCallback()
+void shapes::autolevel::AudioProcessorEditor::timerCallback()
 {
     stepMetersAndRefresh();
 }
 
-void AutoLevelAudioProcessorEditor::drawVersionText(juce::Graphics& g, float scale) const
+void shapes::autolevel::AudioProcessorEditor::drawVersionText(juce::Graphics& g, float scale) const
 {
-    g.setColour(Ui::kInk);
+    g.setColour(shapes::ui::kInk);
     g.setFont(juce::FontOptions(17.5f * scale, juce::Font::bold));
     g.drawText("v" AUTOLEVEL_VERSION,
                juce::Rectangle<float>(1092.0f * scale, 88.0f * scale, 88.0f * scale, 26.0f * scale),
                juce::Justification::centred, false);
 }
 
-void AutoLevelAudioProcessorEditor::drawTargetScale(juce::Graphics& g, float scale) const
+void shapes::autolevel::AudioProcessorEditor::drawTargetScale(juce::Graphics& g, float scale) const
 {
-    const juce::Point<float> centre { Ui::kTargetKnobCx * scale, Ui::kTargetKnobCy * scale };
+    const juce::Point<float> centre { shapes::ui::kTargetKnobCx * scale, shapes::ui::kTargetKnobCy * scale };
     const float minDb = AutoGainConstants::kMinTargetDb;
     const float maxDb = AutoGainConstants::kMaxTargetDb;
 
@@ -352,23 +352,23 @@ void AutoLevelAudioProcessorEditor::drawTargetScale(juce::Graphics& g, float sca
         const bool isCentreMark = (db == -23);
 
         const float angle = valueToAngle((float) db, minDb, maxDb,
-                                         Ui::kTargetStartAngle, Ui::kTargetEndAngle);
+                                         shapes::ui::kTargetStartAngle, shapes::ui::kTargetEndAngle);
         const auto p0 = polarPoint(centre, rTickInner, angle);
         const float outer = isMajor ? rMajorOuter : (isCentreMark ? (rMinorOuter + 4.0f * scale) : rMinorOuter);
         const auto p1 = polarPoint(centre, outer, angle);
 
-        g.setColour(isMajor ? Ui::kInk : Ui::kInk.withAlpha(isCentreMark ? 0.85f : 0.45f));
+        g.setColour(isMajor ? shapes::ui::kInk : shapes::ui::kInk.withAlpha(isCentreMark ? 0.85f : 0.45f));
         g.drawLine(p0.x, p0.y, p1.x, p1.y, (isMajor ? 2.1f : 1.1f) * scale);
     }
 
     const int majorValues[] = { -40, -35, -30, -25, -20, -15, -10, -6 };
     g.setFont(juce::FontOptions(18.0f * scale, juce::Font::bold));
-    g.setColour(Ui::kInk);
+    g.setColour(shapes::ui::kInk);
 
     for (int db : majorValues)
     {
         const float angle = valueToAngle((float) db, minDb, maxDb,
-                                         Ui::kTargetStartAngle, Ui::kTargetEndAngle);
+                                         shapes::ui::kTargetStartAngle, shapes::ui::kTargetEndAngle);
         const auto pt = polarPoint(centre, rLabel, angle);
         const float boxW = 46.0f * scale;
         const float boxH = 22.0f * scale;
@@ -379,37 +379,37 @@ void AutoLevelAudioProcessorEditor::drawTargetScale(juce::Graphics& g, float sca
 
     g.setFont(juce::FontOptions(20.0f * scale, juce::Font::bold));
     g.drawText("OBJETIVO",
-               juce::Rectangle<float>((Ui::kTargetKnobCx - 90.0f) * scale,
+               juce::Rectangle<float>((shapes::ui::kTargetKnobCx - 90.0f) * scale,
                                       382.0f * scale,
                                       180.0f * scale,
                                       26.0f * scale),
                juce::Justification::centred, false);
 
     g.setFont(juce::FontOptions(14.5f * scale, juce::Font::bold));
-    g.setColour(Ui::kInkDim);
+    g.setColour(shapes::ui::kInkDim);
     g.drawText(juce::String((float) targetSlider.getValue(), 1) + " dB",
-               juce::Rectangle<float>((Ui::kTargetKnobCx - 60.0f) * scale,
+               juce::Rectangle<float>((shapes::ui::kTargetKnobCx - 60.0f) * scale,
                                       407.0f * scale,
                                       120.0f * scale,
                                       20.0f * scale),
                juce::Justification::centred, false);
 }
 
-void AutoLevelAudioProcessorEditor::drawLookaheadScale(juce::Graphics& g, float scale) const
+void shapes::autolevel::AudioProcessorEditor::drawLookaheadScale(juce::Graphics& g, float scale) const
 {
-    const juce::Point<float> centre { Ui::kLookaheadKnobCx * scale, Ui::kLookaheadKnobCy * scale };
+    const juce::Point<float> centre { shapes::ui::kLookaheadKnobCx * scale, shapes::ui::kLookaheadKnobCy * scale };
     const float rTickInner = 51.0f * scale;
     const float rTickOuter = 61.0f * scale;
     const float rLabel = 77.0f * scale;
 
     struct Opt { float angle; const char* text; };
     const Opt opts[] = {
-        { Ui::kLookaheadStartAngle, "OFF" },
-        { Ui::kLookaheadEndAngle,   "3 s" }
+        { shapes::ui::kLookaheadStartAngle, "OFF" },
+        { shapes::ui::kLookaheadEndAngle,   "3 s" }
     };
 
     g.setFont(juce::FontOptions(15.5f * scale, juce::Font::bold));
-    g.setColour(Ui::kInk);
+    g.setColour(shapes::ui::kInk);
 
     for (const auto& opt : opts)
     {
@@ -426,29 +426,29 @@ void AutoLevelAudioProcessorEditor::drawLookaheadScale(juce::Graphics& g, float 
 
     g.setFont(juce::FontOptions(17.5f * scale, juce::Font::bold));
     g.drawText("LOOKAHEAD",
-               juce::Rectangle<float>((Ui::kLookaheadKnobCx - 70.0f) * scale,
+               juce::Rectangle<float>((shapes::ui::kLookaheadKnobCx - 70.0f) * scale,
                                       300.0f * scale,
                                       140.0f * scale,
                                       22.0f * scale),
                juce::Justification::centred, false);
 }
 
-void AutoLevelAudioProcessorEditor::drawSpeedScale(juce::Graphics& g, float scale) const
+void shapes::autolevel::AudioProcessorEditor::drawSpeedScale(juce::Graphics& g, float scale) const
 {
-    const juce::Point<float> centre { Ui::kSpeedKnobCx * scale, Ui::kSpeedKnobCy * scale };
+    const juce::Point<float> centre { shapes::ui::kSpeedKnobCx * scale, shapes::ui::kSpeedKnobCy * scale };
     const float rTickInner = 51.0f * scale;
     const float rTickOuter = 61.0f * scale;
     const float rLabel = 76.0f * scale;
 
     struct Opt { float angle; const char* text; };
     const Opt opts[] = {
-        { Ui::kSpeedStartAngle, "5 s" },
+        { shapes::ui::kSpeedStartAngle, "5 s" },
         { 0.0f,                 "3 s" },
-        { Ui::kSpeedEndAngle,   "1 s" }
+        { shapes::ui::kSpeedEndAngle,   "1 s" }
     };
 
     g.setFont(juce::FontOptions(15.5f * scale, juce::Font::bold));
-    g.setColour(Ui::kInk);
+    g.setColour(shapes::ui::kInk);
 
     for (const auto& opt : opts)
     {
@@ -465,14 +465,14 @@ void AutoLevelAudioProcessorEditor::drawSpeedScale(juce::Graphics& g, float scal
 
     g.setFont(juce::FontOptions(17.5f * scale, juce::Font::bold));
     g.drawText("VELOCIDAD",
-               juce::Rectangle<float>((Ui::kSpeedKnobCx - 70.0f) * scale,
+               juce::Rectangle<float>((shapes::ui::kSpeedKnobCx - 70.0f) * scale,
                                       300.0f * scale,
                                       140.0f * scale,
                                       22.0f * scale),
                juce::Justification::centred, false);
 }
 
-void AutoLevelAudioProcessorEditor::drawControlBracket(juce::Graphics& g, float scale) const
+void shapes::autolevel::AudioProcessorEditor::drawControlBracket(juce::Graphics& g, float scale) const
 {
     const float leftX = 468.0f * scale;
     const float rightX = 728.0f * scale;
@@ -481,7 +481,7 @@ void AutoLevelAudioProcessorEditor::drawControlBracket(juce::Graphics& g, float 
     const float midX = (leftX + rightX) * 0.5f;
     const float gapHalf = 48.0f * scale;
 
-    g.setColour(Ui::kInk);
+    g.setColour(shapes::ui::kInk);
     g.drawLine(leftX, dropY, leftX, topY, 1.5f * scale);
     g.drawLine(leftX, topY, midX - gapHalf, topY, 1.5f * scale);
     g.drawLine(midX + gapHalf, topY, rightX, topY, 1.5f * scale);
@@ -493,10 +493,10 @@ void AutoLevelAudioProcessorEditor::drawControlBracket(juce::Graphics& g, float 
                juce::Justification::centred, false);
 }
 
-void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) const
+void shapes::autolevel::AudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) const
 {
-    const auto dial = juce::Rectangle<float>(Ui::kVuDialX * scale, Ui::kVuDialY * scale,
-                                             Ui::kVuDialW * scale, Ui::kVuDialH * scale);
+    const auto dial = juce::Rectangle<float>(shapes::ui::kVuDialX * scale, shapes::ui::kVuDialY * scale,
+                                             shapes::ui::kVuDialW * scale, shapes::ui::kVuDialH * scale);
     {
         juce::Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(dial.toNearestInt());
@@ -517,7 +517,7 @@ void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) 
 
         juce::Path blackArc;
         blackArc.addCentredArc(pivot.x, pivot.y, rArcOuter, rArcOuter, 0.0f, startA, splitA, true);
-        g.setColour(Ui::kInk);
+        g.setColour(shapes::ui::kInk);
         g.strokePath(blackArc, juce::PathStrokeType(1.7f * scale));
 
         juce::Path innerArc;
@@ -527,7 +527,7 @@ void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) 
         juce::Path redArc;
         redArc.addCentredArc(pivot.x, pivot.y, (rArcOuter + rArcInner) * 0.5f, (rArcOuter + rArcInner) * 0.5f,
                              0.0f, splitA, endA, true);
-        g.setColour(Ui::kVuRed);
+        g.setColour(shapes::ui::kVuRed);
         g.strokePath(redArc, juce::PathStrokeType(5.0f * scale));
 
         // Marcas cada 2 dB y etiquetas cada 6 dB (-24..+24).
@@ -538,7 +538,7 @@ void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) 
             const float a = valueToAngle((float) db, minDb, maxDb, startA, endA);
             const auto p0 = polarPoint(pivot, rArcInner, a);
             const auto p1 = polarPoint(pivot, isMajor ? rTickOuter : rArcOuter, a);
-            g.setColour(db > 12 ? Ui::kVuRed : Ui::kInk);
+            g.setColour(db > 12 ? shapes::ui::kVuRed : shapes::ui::kInk);
             g.drawLine(p0.x, p0.y, p1.x, p1.y, (isMajor ? 1.8f : 1.0f) * scale);
 
             if (isMajor)
@@ -553,7 +553,7 @@ void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) 
         }
 
         // Unidad en el centro del dial.
-        g.setColour(Ui::kInk);
+        g.setColour(shapes::ui::kInk);
         g.setFont(juce::FontOptions(20.0f * scale, juce::Font::bold));
         g.drawText("dB",
                    juce::Rectangle<float>(dial.getCentreX() - 28.0f * scale,
@@ -579,7 +579,7 @@ void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) 
         needle.lineTo(tip - perp * (0.55f * scale));
         needle.lineTo(pivot - perp * (1.8f * scale));
         needle.closeSubPath();
-        g.setColour(Ui::kInk);
+        g.setColour(shapes::ui::kInk);
         g.fillPath(needle);
 
         // Viñeta interior sutil del cristal.
@@ -588,18 +588,18 @@ void AutoLevelAudioProcessorEditor::drawVuMeter(juce::Graphics& g, float scale) 
     }
 
     // Etiqueta serigrafiada debajo del bisel del vúmetro.
-    g.setColour(Ui::kInk);
+    g.setColour(shapes::ui::kInk);
     g.setFont(juce::FontOptions(19.0f * scale, juce::Font::bold));
     g.drawText("GANANCIA",
-               juce::Rectangle<float>(Ui::kVuDialX * scale, 408.0f * scale,
-                                      Ui::kVuDialW * scale, 24.0f * scale),
+               juce::Rectangle<float>(shapes::ui::kVuDialX * scale, 408.0f * scale,
+                                      shapes::ui::kVuDialW * scale, 24.0f * scale),
                juce::Justification::centred, false);
 }
 
-void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale) const
+void shapes::autolevel::AudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale) const
 {
-    const auto glass = juce::Rectangle<float>(Ui::kAnalyzerX * scale, Ui::kAnalyzerY * scale,
-                                              Ui::kAnalyzerW * scale, Ui::kAnalyzerH * scale);
+    const auto glass = juce::Rectangle<float>(shapes::ui::kAnalyzerX * scale, shapes::ui::kAnalyzerY * scale,
+                                              shapes::ui::kAnalyzerW * scale, shapes::ui::kAnalyzerH * scale);
     const auto plot = glass.reduced(44.0f * scale, 20.0f * scale).withTrimmedLeft(8.0f * scale);
 
     {
@@ -612,10 +612,10 @@ void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale)
         for (int db : gridDbs)
         {
             const float y = dbToAnalyzerY((float) db, plot);
-            g.setColour(Ui::kGridLine.withAlpha(db == -15 ? 0.45f : 0.30f));
+            g.setColour(shapes::ui::kGridLine.withAlpha(db == -15 ? 0.45f : 0.30f));
             g.drawHorizontalLine((int) y, plot.getX(), plot.getRight());
 
-            g.setColour(Ui::kCreamTrace.withAlpha(0.65f));
+            g.setColour(shapes::ui::kCreamTrace.withAlpha(0.65f));
             const juce::String lbl = (db == 0) ? "0 dB" : juce::String(db);
             g.drawText(lbl,
                        juce::Rectangle<float>(glass.getX() + 6.0f * scale, y - 8.0f * scale,
@@ -627,12 +627,12 @@ void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale)
         for (int i = 0; i <= 10; ++i)
         {
             const float x = plot.getX() + (plot.getWidth() * (float) i) / 10.0f;
-            g.setColour(Ui::kGridLine.withAlpha(0.20f));
+            g.setColour(shapes::ui::kGridLine.withAlpha(0.20f));
             g.drawVerticalLine((int) x, plot.getY(), plot.getBottom());
         }
 
         // Línea punteada del OBJETIVO real.
-        const bool isLufs = ((int) audioProcessor.getParameters().getRawParameterValue(AutoLevelAudioProcessor::unitParamId)->load() == 0);
+        const bool isLufs = ((int) audioProcessor.getParameters().getRawParameterValue(shapes::autolevel::AudioProcessor::unitParamId)->load() == 0);
         const float targetDb = (float) targetSlider.getValue();
         const float targetY = dbToAnalyzerY(targetDb, plot);
 
@@ -642,7 +642,7 @@ void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale)
         juce::Path dashed;
         const float dashes[] = { 6.0f * scale, 5.0f * scale };
         juce::PathStrokeType(1.4f * scale).createDashedStroke(dashed, targetLine, dashes, 2);
-        g.setColour(Ui::kCreamTrace.withAlpha(0.78f));
+        g.setColour(shapes::ui::kCreamTrace.withAlpha(0.78f));
         g.fillPath(dashed);
 
         g.setFont(juce::FontOptions(12.5f * scale, juce::Font::bold));
@@ -685,19 +685,19 @@ void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale)
             fillPath.closeSubPath();
 
             // Relleno cálido traslúcido bajo la curva de salida.
-            juce::ColourGradient areaFill(Ui::kAmberTrace.withAlpha(0.28f), plot.getCentreX(), plot.getY(),
-                                          Ui::kAmberTrace.withAlpha(0.02f), plot.getCentreX(), plot.getBottom(), false);
+            juce::ColourGradient areaFill(shapes::ui::kAmberTrace.withAlpha(0.28f), plot.getCentreX(), plot.getY(),
+                                          shapes::ui::kAmberTrace.withAlpha(0.02f), plot.getCentreX(), plot.getBottom(), false);
             g.setGradientFill(areaFill);
             g.fillPath(fillPath);
 
             // Trazo de entrada (crema fino).
-            g.setColour(Ui::kCreamTrace.withAlpha(0.55f));
+            g.setColour(shapes::ui::kCreamTrace.withAlpha(0.55f));
             g.strokePath(inPath, juce::PathStrokeType(1.4f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
             // Halo + trazo principal de salida (fósforo ámbar).
-            g.setColour(Ui::kAmberTrace.withAlpha(0.26f));
+            g.setColour(shapes::ui::kAmberTrace.withAlpha(0.26f));
             g.strokePath(outPath, juce::PathStrokeType(5.0f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setColour(Ui::kAmberTrace);
+            g.setColour(shapes::ui::kAmberTrace);
             g.strokePath(outPath, juce::PathStrokeType(2.2f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
@@ -712,7 +712,7 @@ void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale)
         if (audioProcessor.isFixEnabled())
             readout += "  [FIJADO]";
 
-        g.setColour(Ui::kCreamTrace.withAlpha(0.92f));
+        g.setColour(shapes::ui::kCreamTrace.withAlpha(0.92f));
         g.setFont(juce::FontOptions(15.5f * scale, juce::Font::bold));
         g.drawText(readout,
                    juce::Rectangle<float>(plot.getRight() - 280.0f * scale, glass.getY() + 6.0f * scale,
@@ -733,7 +733,7 @@ void AutoLevelAudioProcessorEditor::drawAnalyzer(juce::Graphics& g, float scale)
     }
 }
 
-void AutoLevelAudioProcessorEditor::paint(juce::Graphics& g)
+void shapes::autolevel::AudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colour(0xff141414u));
 
@@ -744,7 +744,7 @@ void AutoLevelAudioProcessorEditor::paint(juce::Graphics& g)
                     juce::RectanglePlacement::stretchToFit);
     }
 
-    const float scale = (float) getWidth() / Ui::kDesignWidth;
+    const float scale = (float) getWidth() / shapes::ui::kDesignWidth;
     drawVersionText(g, scale);
     drawTargetScale(g, scale);
     drawLookaheadScale(g, scale);
@@ -754,24 +754,24 @@ void AutoLevelAudioProcessorEditor::paint(juce::Graphics& g)
     drawAnalyzer(g, scale);
 }
 
-void AutoLevelAudioProcessorEditor::paintOverChildren(juce::Graphics&) {}
+void shapes::autolevel::AudioProcessorEditor::paintOverChildren(juce::Graphics&) {}
 
-void AutoLevelAudioProcessorEditor::resized()
+void shapes::autolevel::AudioProcessorEditor::resized()
 {
-    const float scale = (float) getWidth() / Ui::kDesignWidth;
+    const float scale = (float) getWidth() / shapes::ui::kDesignWidth;
 
     auto placeKnob = [&](juce::Slider& s, float cx, float cy, float visualRadius)
     {
-        const float drawSize = (visualRadius * 2.0f / Ui::kKnobAssetFillRatio) * scale;
+        const float drawSize = (visualRadius * 2.0f / shapes::ui::kKnobAssetFillRatio) * scale;
         s.setBounds(juce::Rectangle<float>(cx * scale - drawSize * 0.5f,
                                            cy * scale - drawSize * 0.5f,
                                            drawSize,
                                            drawSize).toNearestInt());
     };
 
-    placeKnob(targetSlider,    Ui::kTargetKnobCx,    Ui::kTargetKnobCy,    Ui::kTargetKnobRadius);
-    placeKnob(lookaheadSlider, Ui::kLookaheadKnobCx, Ui::kLookaheadKnobCy, Ui::kSmallKnobRadius);
-    placeKnob(speedSlider,     Ui::kSpeedKnobCx,     Ui::kSpeedKnobCy,     Ui::kSmallKnobRadius);
+    placeKnob(targetSlider,    shapes::ui::kTargetKnobCx,    shapes::ui::kTargetKnobCy,    shapes::ui::kTargetKnobRadius);
+    placeKnob(lookaheadSlider, shapes::ui::kLookaheadKnobCx, shapes::ui::kLookaheadKnobCy, shapes::ui::kSmallKnobRadius);
+    placeKnob(speedSlider,     shapes::ui::kSpeedKnobCx,     shapes::ui::kSpeedKnobCy,     shapes::ui::kSmallKnobRadius);
 
     const float btnW = 78.0f * scale;
     const float btnH = 60.0f * scale;

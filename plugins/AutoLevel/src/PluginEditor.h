@@ -4,7 +4,7 @@
 #include <array>
 #include "PluginProcessor.h"
 
-namespace Ui
+namespace shapes::ui
 {
 // Dimensiones nativas exactas de faceplate.png (16:9).
 inline constexpr float kDesignWidth  = 1344.0f;
@@ -52,12 +52,15 @@ const juce::Colour kAmberGlow    (0xffffbe55u);
 const juce::Colour kAmberTrace   (0xffffb94eu);
 const juce::Colour kCreamTrace   (0xffe6dcc2u);
 const juce::Colour kGridLine     (0xff5a4a33u);
-}
+} // namespace shapes::ui
 
-class AutoLevelLookAndFeel : public juce::LookAndFeel_V4
+namespace shapes::ui
+{
+
+class LookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    AutoLevelLookAndFeel();
+    LookAndFeel();
 
     void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
                           float sliderPosProportional, float rotaryStartAngle,
@@ -80,12 +83,17 @@ private:
     bool lit = false;
 };
 
-class AutoLevelAudioProcessorEditor : public juce::AudioProcessorEditor,
+} // namespace shapes::ui
+
+namespace shapes::autolevel
+{
+
+class AudioProcessorEditor : public juce::AudioProcessorEditor,
                                       private juce::Timer
 {
 public:
-    explicit AutoLevelAudioProcessorEditor(AutoLevelAudioProcessor&);
-    ~AutoLevelAudioProcessorEditor() override;
+    explicit AudioProcessorEditor(AudioProcessor&);
+    ~AudioProcessorEditor() override;
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
@@ -104,8 +112,8 @@ private:
     void drawAnalyzer(juce::Graphics& g, float scale) const;
     void drawVersionText(juce::Graphics& g, float scale) const;
 
-    AutoLevelAudioProcessor& audioProcessor;
-    AutoLevelLookAndFeel lookAndFeel;
+    AudioProcessor& audioProcessor;
+    shapes::ui::LookAndFeel lookAndFeel;
 
     juce::Image faceplateImage;
 
@@ -113,9 +121,9 @@ private:
     juce::Slider lookaheadSlider;
     juce::Slider speedSlider;
 
-    RackButton fixButton  { "FIJAR" };
-    RackButton lufsButton { "LUFS" };
-    RackButton rmsButton  { "RMS" };
+    shapes::ui::RackButton fixButton  { "FIJAR" };
+    shapes::ui::RackButton lufsButton { "LUFS" };
+    shapes::ui::RackButton rmsButton  { "RMS" };
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -135,5 +143,7 @@ private:
     int historyWriteIndex = 0;
     bool historyFilled = false;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutoLevelAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioProcessorEditor)
 };
+
+} // namespace shapes::autolevel
